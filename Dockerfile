@@ -1,14 +1,12 @@
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
 COPY package*.json ./
 
-RUN rm -f package-lock.json
-
 RUN npm config set registry https://package-mirror.liara.ir/repository/npm/ --global
 
-RUN npm install
+RUN npm install --legacy-peer-deps
 
 COPY . .
 
