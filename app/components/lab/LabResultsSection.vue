@@ -4,6 +4,7 @@
       ref="reviewRef"
       :results="results"
       :documents="documents"
+      :patient-id="patientId"
       :loading="loadingResults"
       :loading-docs="loadingDocs"
       @add-result="openAddDialog"

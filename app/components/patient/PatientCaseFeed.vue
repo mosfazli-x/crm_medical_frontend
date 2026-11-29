@@ -187,7 +187,9 @@
               variant="solo"
               density="comfortable"
               dir="rtl"
+              append-inner-icon="mdi-draw-pen"
               class="rounded-xl!"
+              @click:append-inner="openHandwriting(t('patientRecord.noteContent'), text => appendNoteText(text))"
             />
             <v-select
               v-model="newNote.eventType"
@@ -201,15 +203,21 @@
               clearable
               class="rounded-xl!"
             />
-            <v-text-field
-              v-model="newNote.eventDate"
-              :label="$t('patientRecord.noteEventDate')"
-              type="date"
-              variant="solo"
-              density="comfortable"
-              dir="ltr"
-              class="ltr-field rounded-xl!"
-            />
+            <div class="pr-field">
+              <label for="note-event-date" class="asa-field-label">{{ $t('patientRecord.noteEventDate') }}</label>
+              <PersianDatetimePicker
+                v-model="newNote.eventDate"
+                :input-attrs="{ id: 'note-event-date', 'aria-label': t('patientRecord.noteEventDate') }"
+                :placeholder="$t('patientRecord.noteEventDate')"
+                type="date"
+                display-format="jYYYY/jMM/jDD"
+                format="YYYY-MM-DD"
+                color="#5f8feb"
+                auto-submit
+                custom-input
+                clearable
+              />
+            </div>
           </div>
         </v-card-text>
 
@@ -230,6 +238,12 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <HandwritingDialog
+      v-model="handwritingOpen"
+      :label="handwritingLabel"
+      @insert="applyHandwriting"
+    />
   </section>
 </template>
 
@@ -239,6 +253,7 @@ import Pencil from '~/components/icons/Pencil.vue'
 import DocumentText from '~/components/icons/DocumentText.vue'
 import UsersGroup from '~/components/icons/UsersGroup.vue'
 import CheckCircle from '~/components/icons/CheckCircle.vue'
+import HandwritingDialog from '~/components/HandwritingDialog.vue'
 
 interface FeedEvent {
   id: string
@@ -266,6 +281,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { toPersianNum } = useLang()
 const { apiFetch } = useApi()
+const { formatJalaliDate, formatGregorianDate } = useFormatting()
 const $toast = useNuxtApp().$toast
 
 const loading = ref(true)
@@ -276,7 +292,26 @@ const expandedIds = ref<Set<string>>(new Set())
 
 const noteDialog = ref(false)
 const savingNote = ref(false)
-const newNote = ref({ content: '', eventType: null as string | null, eventDate: '' })
+const newNote = ref({ content: '', eventType: null as string | null, eventDate: '' as string | null })
+
+const handwritingOpen = ref(false)
+const handwritingLabel = ref('')
+const handwritingCallback = ref<((text: string) => void) | null>(null)
+
+function openHandwriting(label: string, callback: (text: string) => void) {
+  handwritingLabel.value = label
+  handwritingCallback.value = callback
+  handwritingOpen.value = true
+}
+
+function applyHandwriting(text: string) {
+  handwritingCallback.value?.(text)
+}
+
+function appendNoteText(text: string) {
+  const current = newNote.value.content.trimEnd()
+  newNote.value.content = current ? `${current} ${text}` : text
+}
 
 /** Only surface types the record actually contains, most common first. */
 const TYPE_ORDER = [
@@ -416,17 +451,16 @@ function formatValue(val: any): string {
   if (typeof val === 'object') return JSON.stringify(val)
   if (typeof val === 'number') return toPersianNum(val)
   const str = String(val)
-  return /^\d{4}-\d{2}-\d{2}T/.test(str) ? formatDate(str) : str
+  return /^\d{4}-\d{2}-\d{2}(T|$)/.test(str) ? formatDate(str) : str
 }
 
 function formatDate(value: string): string {
-  try {
-    const d = new Date(value)
-    if (Number.isNaN(d.getTime())) return value
-    return new Intl.DateTimeFormat('fa-IR', { year: 'numeric', month: 'short', day: 'numeric' }).format(d)
-  } catch {
-    return value
-  }
+  if (!value) return ''
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return value
+  return /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? formatGregorianDate(value)
+    : formatJalaliDate(value)
 }
 
 function closeDialog() {

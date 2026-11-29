@@ -291,15 +291,68 @@
             <p class="lab-docs-bar__count">
               {{ t('labResults.documentsCount', { count: toPersianNum(filteredDocuments.length) }) }}
             </p>
-            <button type="button" class="asa-btn asa-btn--ghost asa-btn--sm" @click="emit('add-document')">
-              <v-icon size="15">mdi-upload</v-icon>
-              {{ t('labResults.uploadNewDocument') }}
-            </button>
+            <div class="lab-docs-bar__actions">
+              <div class="lab-viewtoggle" role="group" :aria-label="t('labResults.documentsView')">
+                <button
+                  type="button"
+                  class="lab-viewtoggle__btn"
+                  :class="{ 'lab-viewtoggle__btn--on': docsView === 'row' }"
+                  :aria-pressed="docsView === 'row'"
+                  :aria-label="t('labResults.viewRow')"
+                  :title="t('labResults.viewRow')"
+                  @click="docsView = 'row'"
+                >
+                  <v-icon size="16" aria-hidden="true">mdi-view-agenda-outline</v-icon>
+                </button>
+                <button
+                  type="button"
+                  class="lab-viewtoggle__btn"
+                  :class="{ 'lab-viewtoggle__btn--on': docsView === 'grid' }"
+                  :aria-pressed="docsView === 'grid'"
+                  :aria-label="t('labResults.viewGrid')"
+                  :title="t('labResults.viewGrid')"
+                  @click="docsView = 'grid'"
+                >
+                  <v-icon size="16" aria-hidden="true">mdi-view-grid-outline</v-icon>
+                </button>
+              </div>
+              <button type="button" class="asa-btn asa-btn--ghost asa-btn--sm" @click="emit('add-document')">
+                <v-icon size="15">mdi-upload</v-icon>
+                {{ t('labResults.uploadNewDocument') }}
+              </button>
+            </div>
           </div>
 
-          <ul v-if="filteredDocuments.length" class="lab-docs">
+          <ul v-if="filteredDocuments.length && docsView === 'row'" class="lab-docs">
             <li v-for="doc in filteredDocuments" :key="doc.id" class="lab-doc">
-              <span class="lab-doc__ic" aria-hidden="true">
+              <button
+                v-if="showThumbnail(doc)"
+                type="button"
+                class="lab-doc__thumb"
+                :class="{
+                  'lab-doc__thumb--loading': thumbStates[doc.id] === 'loading' || !thumbStates[doc.id],
+                  'lab-doc__thumb--error': thumbStates[doc.id] === 'error',
+                }"
+                :aria-label="t('labResults.viewDoc')"
+                :title="doc.fileName"
+                @click="emit('view', doc)"
+              >
+                <img
+                  v-if="thumbUrls[doc.id]"
+                  :src="thumbUrls[doc.id]"
+                  :alt="doc.fileName"
+                  class="lab-doc__thumb-img"
+                  loading="lazy"
+                  decoding="async"
+                  @error="onThumbError(doc)"
+                >
+                <span v-else-if="thumbStates[doc.id] === 'error'" class="lab-doc__thumb-fallback" aria-hidden="true">
+                  <FileText class="w-4! h-4! fill-current" />
+                </span>
+                <span v-else class="lab-doc__thumb-shimmer" aria-hidden="true" />
+                <span class="lab-doc__thumb-accent" :style="{ backgroundColor: docSectionColor(doc.fileType) }" aria-hidden="true" />
+              </button>
+              <span v-else class="lab-doc__ic" aria-hidden="true">
                 <FileText class="w-4! h-4! fill-current" />
               </span>
 
@@ -342,6 +395,78 @@
             </li>
           </ul>
 
+          <ul v-else-if="filteredDocuments.length" class="lab-docs-grid">
+            <li v-for="doc in filteredDocuments" :key="doc.id" class="lab-doc-card">
+              <button
+                type="button"
+                class="lab-doc-card__preview"
+                :aria-label="t('labResults.viewDoc')"
+                :title="doc.fileName"
+                @click="emit('view', doc)"
+              >
+                <img
+                  v-if="showThumbnail(doc) && thumbUrls[doc.id]"
+                  :src="thumbUrls[doc.id]"
+                  :alt="doc.fileName"
+                  class="lab-doc-card__img"
+                  loading="lazy"
+                  decoding="async"
+                  @error="onThumbError(doc)"
+                >
+                <span
+                  v-else-if="!showThumbnail(doc) || thumbStates[doc.id] === 'error'"
+                  class="lab-doc-card__fallback"
+                  aria-hidden="true"
+                >
+                  <FileText class="w-7! h-7! fill-current" />
+                </span>
+                <span v-else class="lab-doc-card__shimmer" aria-hidden="true" />
+                <span class="lab-doc-card__section">
+                  <span class="lab-doc-card__dot" :style="{ backgroundColor: docSectionColor(doc.fileType) }" aria-hidden="true" />
+                  {{ documentTypeLabel(doc.fileType) }}
+                </span>
+              </button>
+
+              <div class="lab-doc-card__body">
+                <p class="lab-doc-card__name" :title="doc.fileName">{{ doc.fileName }}</p>
+                <p class="lab-doc-card__meta">
+                  <span>{{ formatJalaliDate(doc.createdAt) }}</span>
+                  <span v-if="doc.fileSize">{{ formatSize(doc.fileSize) }}</span>
+                  <span
+                    v-if="doc.extractionStatus"
+                    class="asa-pill"
+                    :class="extractionStatusPill(doc.extractionStatus)"
+                  >
+                    {{ extractionStatusLabel(doc.extractionStatus) }}
+                  </span>
+                </p>
+
+                <div class="lab-doc-card__acts">
+                  <button
+                    v-if="isExtractableDocument(doc)"
+                    type="button"
+                    class="asa-btn asa-btn--ghost asa-btn--sm lab-doc-card__extract"
+                    @click="emit('extract', doc)"
+                  >
+                    <Microscope class="w-3.5! h-3.5! fill-current" />
+                    <span class="lab-doc-card__extract-label">{{ t('labResults.extraction.open') }}</span>
+                  </button>
+                  <div class="lab-doc-card__icons">
+                    <button type="button" class="lab-icon" :aria-label="t('labResults.viewDoc')" :title="t('labResults.viewDoc')" @click="emit('view', doc)">
+                      <Eye class="w-4! h-4! fill-current" />
+                    </button>
+                    <button type="button" class="lab-icon" :aria-label="t('labResults.downloadDoc')" :title="t('labResults.downloadDoc')" @click="emit('download', doc)">
+                      <Download class="w-4! h-4! fill-current" />
+                    </button>
+                    <button type="button" class="lab-icon lab-icon--danger" :aria-label="t('labResults.documentDeleteTitle')" :title="t('labResults.documentDeleteTitle')" @click="emit('remove-document', doc)">
+                      <Trash2 class="w-4! h-4! fill-current" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </li>
+          </ul>
+
           <div v-else class="lab-empty lab-empty--soft">
             <span class="asa-tint asa-tint--amber" aria-hidden="true">
               <v-icon size="22">mdi-file-search-outline</v-icon>
@@ -358,7 +483,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, reactive, onBeforeUnmount } from 'vue'
 import Microscope from '~/components/icons/Microscope.vue'
 import ClipboardX from '~/components/icons/ClipboardX.vue'
 import Plus from '~/components/icons/Plus.vue'
@@ -400,6 +525,7 @@ interface AttachmentDoc {
 const props = defineProps<{
   results: LabResultRow[]
   documents: AttachmentDoc[]
+  patientId?: string
   loading?: boolean
   loadingDocs?: boolean
 }>()
@@ -417,6 +543,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { toPersianNum } = useLang()
+const { token } = useAuth()
+const apiBase = useRuntimeConfig().public.apiBase
 
 type Status = 'normal' | 'low' | 'high' | 'abnormal' | 'unknown'
 
@@ -424,6 +552,7 @@ const activeTab = ref<'results' | 'documents'>('results')
 const latestOnly = ref(true)
 const query = ref('')
 const categoryFilter = ref('all')
+const docsView = useState<'row' | 'grid'>('lab-documents-view', () => 'grid')
 
 const CATEGORY_ORDER = [
   'hormone', 'hematology', 'biochemistry', 'tumor_marker',
@@ -443,6 +572,15 @@ const CATEGORY_COLORS: Record<string, string> = {
   pathology: '#d97878',
   molecular: '#5fae7f',
   other: '#94a3b8',
+}
+
+// Documents reuse category colors where the section overlaps, plus the
+// document-only sections so the thumbnail accent always maps to a section.
+const DOC_SECTION_COLORS: Record<string, string> = {
+  ...CATEGORY_COLORS,
+  lab: '#2aa7a0',
+  ultrasound: '#5fae7f',
+  prescription: '#94a3b8',
 }
 
 function num(value: string | number | null | undefined): number | null {
@@ -728,6 +866,159 @@ function isExtractableDocument(doc: AttachmentDoc): boolean {
     /\.(jpe?g|png|webp|gif|bmp|pdf)$/.test(fileName)
   )
 }
+
+// ─── Image thumbnails ───
+// Thumbnails are resolved lazily per visible document: first via a presigned
+// URL (S3 deployments), then via the authenticated file stream (local disk).
+
+type ThumbState = 'loading' | 'ready' | 'error'
+
+const THUMB_CONCURRENCY = 3
+const thumbUrls = reactive<Record<string, string | undefined>>({})
+const thumbStates = reactive<Record<string, ThumbState | undefined>>({})
+const thumbObjectUrls = new Set<string>()
+const thumbQueue: AttachmentDoc[] = []
+const thumbQueued = new Set<string>()
+let thumbActive = 0
+let thumbGeneration = 0
+
+function isImageDocument(doc: AttachmentDoc): boolean {
+  const mimeType = String(doc?.mimeType || '')
+  if (mimeType.startsWith('image/')) return true
+  return /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(String(doc?.fileName || ''))
+}
+
+function showThumbnail(doc: AttachmentDoc): boolean {
+  return !!props.patientId && isImageDocument(doc)
+}
+
+function docSectionColor(type: string | null | undefined): string {
+  return DOC_SECTION_COLORS[String(type || '')] || CATEGORY_COLORS.other
+}
+
+function enqueueThumbnails(docs: AttachmentDoc[]) {
+  if (!import.meta.client || !props.patientId) return
+  for (const doc of docs) {
+    if (!isImageDocument(doc)) continue
+    if (thumbStates[doc.id] || thumbQueued.has(doc.id)) continue
+    thumbQueued.add(doc.id)
+    thumbQueue.push(doc)
+  }
+  pumpThumbnails()
+}
+
+function pumpThumbnails() {
+  while (thumbActive < THUMB_CONCURRENCY && thumbQueue.length > 0) {
+    const doc = thumbQueue.shift()!
+    thumbActive += 1
+    void loadThumbnail(doc).finally(() => {
+      thumbActive -= 1
+      thumbQueued.delete(doc.id)
+      pumpThumbnails()
+    })
+  }
+}
+
+async function loadThumbnail(doc: AttachmentDoc) {
+  const generation = thumbGeneration
+  const patientId = props.patientId
+  if (!patientId) return
+
+  thumbStates[doc.id] = 'loading'
+  try {
+    let url: string | null = null
+
+    try {
+      const res = await $fetch<{ success?: boolean; data?: { downloadUrl?: string } }>(
+        `/api/patients/${patientId}/attachments/${doc.id}/download`,
+        { baseURL: apiBase, headers: { Authorization: `Bearer ${token.value}` } },
+      )
+      url = res?.data?.downloadUrl || null
+    } catch {
+      // Local storage has no presigned URL; fall back to the authenticated stream.
+    }
+
+    let objectUrl: string | null = null
+    if (!url) {
+      const response = await fetch(`${apiBase}/api/patients/files/${doc.id}`, {
+        headers: { Authorization: `Bearer ${token.value}` },
+      })
+      if (!response.ok) throw new Error(`Thumbnail request failed (${response.status})`)
+      const blob = await response.blob()
+      objectUrl = URL.createObjectURL(blob)
+      url = objectUrl
+    }
+
+    if (!url) throw new Error('Thumbnail URL unavailable')
+
+    if (generation !== thumbGeneration) {
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      return
+    }
+
+    if (objectUrl) thumbObjectUrls.add(objectUrl)
+    thumbUrls[doc.id] = url
+    thumbStates[doc.id] = 'ready'
+  } catch {
+    if (generation === thumbGeneration) thumbStates[doc.id] = 'error'
+  }
+}
+
+function onThumbError(doc: AttachmentDoc) {
+  const url = thumbUrls[doc.id]
+  if (url && thumbObjectUrls.has(url)) {
+    URL.revokeObjectURL(url)
+    thumbObjectUrls.delete(url)
+  }
+  thumbUrls[doc.id] = undefined
+  thumbStates[doc.id] = 'error'
+}
+
+function resetThumbnails() {
+  thumbGeneration += 1
+  thumbQueue.length = 0
+  thumbQueued.clear()
+  for (const url of thumbObjectUrls) URL.revokeObjectURL(url)
+  thumbObjectUrls.clear()
+  for (const id of Object.keys(thumbUrls)) thumbUrls[id] = undefined
+  for (const id of Object.keys(thumbStates)) thumbStates[id] = undefined
+}
+
+watch(
+  [activeTab, filteredDocuments],
+  ([tab, docs]) => {
+    if (tab === 'documents') enqueueThumbnails(docs)
+  },
+  { immediate: true },
+)
+
+watch(
+  () => props.documents,
+  (docs) => {
+    const alive = new Set(docs.map((doc) => doc.id))
+    for (const id of Object.keys(thumbUrls)) {
+      if (alive.has(id)) continue
+      const url = thumbUrls[id]
+      if (url && thumbObjectUrls.has(url)) {
+        URL.revokeObjectURL(url)
+        thumbObjectUrls.delete(url)
+      }
+      thumbUrls[id] = undefined
+      thumbStates[id] = undefined
+    }
+    for (let i = thumbQueue.length - 1; i >= 0; i -= 1) {
+      if (!alive.has(thumbQueue[i].id)) {
+        thumbQueued.delete(thumbQueue[i].id)
+        thumbQueue.splice(i, 1)
+      }
+    }
+    if (activeTab.value === 'documents') enqueueThumbnails(docs)
+  },
+)
+
+watch(() => props.patientId, resetThumbnails)
+
+onBeforeUnmount(resetThumbnails)
 
 watch(categoryChips, (chips) => {
   if (categoryFilter.value !== 'all' && !chips.some((chip) => chip.key === categoryFilter.value)) {
@@ -1340,6 +1631,49 @@ defineExpose({ showDocuments, showResults: () => (activeTab.value = 'results') }
   color: var(--asa-label-2);
 }
 
+.lab-docs-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lab-viewtoggle {
+  display: inline-flex;
+  padding: 0.1875rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--asa-label) 6%, transparent);
+  gap: 0.125rem;
+}
+
+.lab-viewtoggle__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: none;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--asa-label-3);
+  cursor: pointer;
+  transition: background 150ms var(--ease-default), color 150ms var(--ease-default);
+}
+
+.lab-viewtoggle__btn:hover {
+  color: var(--asa-label);
+}
+
+.lab-viewtoggle__btn--on {
+  background: var(--asa-bg-card);
+  color: var(--asa-label);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.lab-viewtoggle__btn:focus-visible {
+  outline: 2px solid var(--asa-accent);
+  outline-offset: 1px;
+}
+
 .lab-docs {
   list-style: none;
 }
@@ -1361,12 +1695,87 @@ defineExpose({ showDocuments, showResults: () => (activeTab.value = 'results') }
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.5rem;
+  height: 2.5rem;
   flex-shrink: 0;
-  border-radius: 0.5rem;
+  border-radius: 0.625rem;
   background: var(--asa-indigo-soft);
   color: var(--asa-indigo);
+}
+
+/* Image thumbnail — sized just enough to recognize the document at a glance */
+.lab-doc__thumb {
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--asa-card-ring);
+  border-radius: 0.625rem;
+  background: var(--asa-indigo-soft);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  transition: box-shadow 160ms var(--ease-default), border-color 160ms var(--ease-default);
+}
+
+.lab-doc__thumb:hover {
+  border-color: color-mix(in srgb, var(--asa-accent) 45%, transparent);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+}
+
+.lab-doc__thumb:focus-visible {
+  outline: 2px solid var(--asa-accent);
+  outline-offset: 2px;
+}
+
+.lab-doc__thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 220ms var(--ease-default);
+}
+
+.lab-doc__thumb:hover .lab-doc__thumb-img {
+  transform: scale(1.08);
+}
+
+.lab-doc__thumb-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--asa-indigo);
+}
+
+.lab-doc__thumb-shimmer {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%),
+    color-mix(in srgb, var(--asa-indigo) 14%, transparent);
+  background-size: 220% 100%;
+  animation: lab-thumb-shimmer 1.3s ease-in-out infinite;
+}
+
+/* Section cue: a thin color bar anchored to the thumbnail (never covers it). */
+.lab-doc__thumb-accent {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  opacity: 0.95;
+  pointer-events: none;
+}
+
+@keyframes lab-thumb-shimmer {
+  from { background-position: 160% 0; }
+  to { background-position: -60% 0; }
 }
 
 .lab-doc__body {
@@ -1402,6 +1811,176 @@ defineExpose({ showDocuments, showResults: () => (activeTab.value = 'results') }
 
 .lab-doc__extract {
   margin-inline-end: 0.25rem;
+}
+
+/* ─── Documents grid view ─── */
+.lab-docs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  padding: 0.875rem 1.25rem 1rem;
+  list-style: none;
+}
+
+.lab-doc-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--asa-card-ring);
+  border-radius: 0.75rem;
+  background: var(--asa-bg-card);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: border-color 150ms var(--ease-default), box-shadow 150ms var(--ease-default), transform 150ms var(--ease-default);
+}
+
+.lab-doc-card:hover {
+  border-color: color-mix(in srgb, var(--asa-accent) 35%, transparent);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+  transform: translateY(-1px);
+}
+
+.lab-doc-card:focus-within {
+  border-color: color-mix(in srgb, var(--asa-accent) 35%, transparent);
+}
+
+.lab-doc-card__preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-bottom: 1px solid var(--asa-sep);
+  background: var(--asa-indigo-soft);
+  cursor: pointer;
+}
+
+.lab-doc-card__preview:focus-visible {
+  outline: 2px solid var(--asa-accent);
+  outline-offset: -2px;
+}
+
+.lab-doc-card__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 240ms var(--ease-default);
+}
+
+.lab-doc-card__preview:hover .lab-doc-card__img {
+  transform: scale(1.05);
+}
+
+.lab-doc-card__fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--asa-indigo);
+}
+
+.lab-doc-card__shimmer {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%),
+    color-mix(in srgb, var(--asa-indigo) 14%, transparent);
+  background-size: 220% 100%;
+  animation: lab-thumb-shimmer 1.3s ease-in-out infinite;
+}
+
+.lab-doc-card__section {
+  position: absolute;
+  top: 0.375rem;
+  inset-inline-start: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: calc(100% - 0.75rem);
+  padding: 0.125rem 0.375rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--asa-bg-card) 92%, transparent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  color: var(--asa-label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(6px);
+}
+
+.lab-doc-card__dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+}
+
+.lab-doc-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+  flex: 1 1 auto;
+  padding: 0.625rem 0.6875rem 0.6875rem;
+}
+
+.lab-doc-card__name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--asa-label);
+  overflow-wrap: anywhere;
+}
+
+.lab-doc-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  font-size: 0.625rem;
+  color: var(--asa-label-3);
+}
+
+.lab-doc-card__acts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 0.25rem;
+}
+
+.lab-doc-card__extract {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 1.875rem;
+  padding-inline: 0.5rem;
+  font-size: 0.625rem;
+  white-space: nowrap;
+}
+
+.lab-doc-card__extract-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-doc-card__icons {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  margin-inline-start: auto;
 }
 
 /* ─── Responsive ─── */
@@ -1477,11 +2056,18 @@ defineExpose({ showDocuments, showResults: () => (activeTab.value = 'results') }
   .lab-cols,
   .lab-group__head,
   .lab-docs-bar,
+  .lab-docs-grid,
   .lab-doc,
   .lab-skel,
   .lab-empty,
   .lab-foot-note {
     padding-inline: 0.875rem;
+  }
+
+  .lab-docs-grid {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    gap: 0.5rem;
+    padding-block: 0.75rem;
   }
 
   .lab-seg {
@@ -1512,8 +2098,25 @@ defineExpose({ showDocuments, showResults: () => (activeTab.value = 'results') }
   .lab-chip,
   .lab-row,
   .lab-doc,
+  .lab-doc__thumb,
+  .lab-doc__thumb-img,
+  .lab-doc-card,
+  .lab-doc-card__img,
   .lab-icon {
     transition: none;
+  }
+
+  .lab-doc__thumb:hover .lab-doc__thumb-img,
+  .lab-doc-card__preview:hover .lab-doc-card__img {
+    transform: none;
+  }
+
+  .lab-doc-card:hover {
+    transform: none;
+  }
+
+  .lab-doc__thumb-shimmer {
+    animation: none;
   }
 }
 </style>
