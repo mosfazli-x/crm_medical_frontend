@@ -89,3 +89,46 @@ export interface PatientOption {
   maritalStatus: string | null
   createdAt: string
 }
+
+export const DAILY_REPORT_SHEET_CATEGORIES = [
+  'visit',
+  'mixed_laser',
+  'single_laser',
+  'colposcopy',
+  'co_test',
+  'miscellaneous',
+] as const
+
+export type DailyReportSheetCategory = (typeof DAILY_REPORT_SHEET_CATEGORIES)[number]
+
+export interface DailyReportSheetPatient {
+  firstName: string | null
+  lastName: string | null
+  nationalId: string | null
+}
+
+/** A single patient row on the daily payments worksheet. */
+export interface DailyReportSheetRow {
+  id: string
+  reportDate: string
+  patientId: string
+  visitType: string
+  category: DailyReportSheetCategory
+  bankAmount: string
+  posAmount: string
+  cashAmount: string
+  recordedBy?: string
+  createdAt?: string
+  updatedAt?: string
+  patient?: DailyReportSheetPatient | null
+}
+
+export interface DailyReportSheetRowPayload {
+  reportDate: string
+  patientId: string
+  visitType: string
+  category: DailyReportSheetCategory
+  bankAmount: number
+  posAmount: number
+  cashAmount: number
+}
