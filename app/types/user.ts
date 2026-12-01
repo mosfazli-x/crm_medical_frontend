@@ -18,3 +18,40 @@ export interface User {
   permissionOverrides?: Record<string, boolean>
   createdAt?: string
 }
+
+/** Row shape returned by GET /api/users (list endpoint). */
+export interface UserListRow {
+  id: string
+  phone: string
+  fullName: string | null
+  role: UserRole
+  status: UserStatus
+  organizationName: string | null
+  patientId: string | null
+  smsEnabled: boolean
+  telegramEnabled: boolean
+  permissionOverrides?: Record<string, boolean> | null
+  createdAt: string
+}
+
+export interface UserPagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+  hasMore: boolean
+}
+
+export interface UserStatusCounts {
+  all: number
+  pending: number
+  approved: number
+  rejected: number
+}
+
+export interface UsersListResponse {
+  success: boolean
+  data: UserListRow[]
+  pagination?: UserPagination
+  counts?: UserStatusCounts
+}

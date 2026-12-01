@@ -56,7 +56,7 @@
     <section class="asa-sec">
       <div class="di-list-head">
         <p class="asa-sec__label">
-          {{ t('documentIntelligence.patientsLabel', { count: patients.length }) }}
+          {{ t('documentIntelligence.patientsLabel', { count: total }) }}
         </p>
         <label v-if="patients.length" class="di-select-all">
           <input type="checkbox" :checked="allSelected" @change="toggleSelectAll">
@@ -159,6 +159,18 @@
             </div>
           </div>
         </article>
+
+        <!-- Infinite scroll footer -->
+        <div class="di-scroll-foot">
+          <div ref="sentinelRef" class="h-px w-full" aria-hidden="true" />
+          <div v-if="loadingMore" class="di-scroll-more">
+            <v-progress-circular indeterminate size="18" width="2" />
+            {{ t('documentIntelligence.loadingMore') }}
+          </div>
+          <p v-else-if="!hasMore" class="di-scroll-end">
+            {{ t('documentIntelligence.endOfList') }}
+          </p>
+        </div>
       </div>
     </section>
 
@@ -288,7 +300,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Microscope from '~/components/icons/Microscope.vue'
 import FolderOpen from '~/components/icons/FolderOpen.vue'
 import FileText from '~/components/icons/FileText.vue'
@@ -330,10 +342,19 @@ interface OverviewStats {
   extractedTests: number
 }
 
+interface OverviewPagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+  hasMore: boolean
+}
+
 interface OverviewResult {
   patients: PatientOverview[]
   stats: OverviewStats
   generatedAt: string
+  pagination?: OverviewPagination
 }
 
 interface PatientDocument {
@@ -390,6 +411,16 @@ const selectedIds = ref<string[]>([])
 const queueing = ref(false)
 const queueingId = ref<string | null>(null)
 const confirmingId = ref<string | null>(null)
+
+const PAGE_LIMIT = 20
+const MAX_LIMIT = 100
+const page = ref(1)
+const total = ref(0)
+const loadingMore = ref(false)
+const hasMore = computed(() => patients.value.length < total.value)
+const sentinelRef = ref<HTMLElement | null>(null)
+let observer: IntersectionObserver | null = null
+let requestSeq = 0
 
 const detailOpen = ref(false)
 const detailPatient = ref<PatientOverview['patient'] | null>(null)
@@ -496,27 +527,117 @@ function setStatusFilter(value: string) {
   fetchOverview()
 }
 
-async function fetchOverview(silent = false) {
-  if (!silent) loading.value = true
+function buildOverviewQuery(pageNum: number, limit: number) {
+  const params = new URLSearchParams()
+  if (search.value.trim()) params.set('search', search.value.trim())
+  if (statusFilter.value !== 'all') params.set('status', statusFilter.value)
+  params.set('page', String(pageNum))
+  params.set('limit', String(limit))
+  return params.toString()
+}
+
+function disconnectObserver() {
+  observer?.disconnect()
+  observer = null
+}
+
+function observeSentinel() {
+  if (!sentinelRef.value) return
+  disconnectObserver()
+  observer = new IntersectionObserver(
+    (entries) => {
+      const entry = entries[0]
+      if (entry?.isIntersecting && hasMore.value && !loading.value && !loadingMore.value) {
+        page.value += 1
+        loadOverviewPage(page.value)
+      }
+    },
+    { rootMargin: '200px 0px' },
+  )
+  observer.observe(sentinelRef.value)
+}
+
+function pruneSelection() {
+  const visible = new Set(patients.value.map((row) => row.patient.id))
+  selectedIds.value = selectedIds.value.filter((id) => visible.has(id))
+}
+
+async function loadOverviewPage(pageNum: number) {
+  const seq = ++requestSeq
+  if (pageNum === 1) loading.value = true
+  else loadingMore.value = true
   try {
-    const params = new URLSearchParams()
-    if (search.value.trim()) params.set('search', search.value.trim())
-    if (statusFilter.value !== 'all') params.set('status', statusFilter.value)
-    const query = params.toString()
+    const query = buildOverviewQuery(pageNum, PAGE_LIMIT)
     const res = await apiFetch<ApiResponse<OverviewResult>>(
-      `/api/document-intelligence/overview${query ? `?${query}` : ''}`,
+      `/api/document-intelligence/overview?${query}`,
     )
+    if (seq !== requestSeq) return
+    if (res.success) {
+      stats.value = res.data.stats
+      total.value = res.data.pagination?.total ?? (res.data.patients || []).length
+      if (pageNum === 1) {
+        patients.value = res.data.patients || []
+      } else {
+        const existing = new Set(patients.value.map((row) => row.patient.id))
+        const fresh = (res.data.patients || []).filter((row) => !existing.has(row.patient.id))
+        patients.value = [...patients.value, ...fresh]
+        if ((res.data.patients || []).length === 0 || fresh.length === 0) {
+          total.value = patients.value.length
+        }
+      }
+      pruneSelection()
+      await nextTick()
+      observeSentinel()
+    }
+  } catch {
+    if (seq === requestSeq) {
+      if (pageNum > 1) page.value = pageNum - 1
+      $toast.error(t('documentIntelligence.actionError'))
+    }
+  } finally {
+    if (seq === requestSeq) {
+      loading.value = false
+      loadingMore.value = false
+    }
+  }
+}
+
+/**
+ * Re-fetch the currently loaded window so background polling and post-action
+ * refreshes don't reset the user's scroll position back to the first page.
+ */
+async function refreshLoaded() {
+  if (loading.value) return
+  const limit = Math.min(Math.max(patients.value.length, PAGE_LIMIT), MAX_LIMIT)
+  const seq = ++requestSeq
+  loadingMore.value = false
+  try {
+    const query = buildOverviewQuery(1, limit)
+    const res = await apiFetch<ApiResponse<OverviewResult>>(
+      `/api/document-intelligence/overview?${query}`,
+    )
+    if (seq !== requestSeq) return
     if (res.success) {
       patients.value = res.data.patients || []
       stats.value = res.data.stats
-      const visible = new Set(patients.value.map((row) => row.patient.id))
-      selectedIds.value = selectedIds.value.filter((id) => visible.has(id))
+      total.value = res.data.pagination?.total ?? patients.value.length
+      pruneSelection()
+      await nextTick()
+      observeSentinel()
     }
   } catch {
-    if (!silent) $toast.error(t('documentIntelligence.actionError'))
-  } finally {
-    if (!silent) loading.value = false
+    // Silent refresh — errors are surfaced by the explicit refresh button.
   }
+}
+
+async function fetchOverview(silent = false) {
+  if (silent) {
+    await refreshLoaded()
+    return
+  }
+  disconnectObserver()
+  page.value = 1
+  await loadOverviewPage(1)
 }
 
 async function refreshAll() {
@@ -790,6 +911,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (pollTimer) clearInterval(pollTimer)
   if (searchTimer) clearTimeout(searchTimer)
+  disconnectObserver()
 })
 </script>
 
@@ -897,6 +1019,27 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.di-scroll-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.di-scroll-more {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--asa-label-2);
+}
+
+.di-scroll-end {
+  font-size: 0.8125rem;
+  color: var(--asa-label-3);
 }
 
 .di-patient {

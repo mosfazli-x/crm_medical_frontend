@@ -48,7 +48,7 @@
       </div>
       <div class="flex-1! min-w-0" />
       <span class="asa-pill asa-pill--teal whitespace-nowrap!">
-        {{ t('users.resultsCount', { count: filteredUsers.length }) }}
+        {{ t('users.resultsCount', { count: total }) }}
       </span>
       <button v-if="hasActiveFilters" type="button" class="asa-btn asa-btn--ghost asa-btn--sm" @click="clearFilters">
         <v-icon size="14">mdi-filter-remove-outline</v-icon>
@@ -65,7 +65,7 @@
     </div>
 
     <!-- ─── Empty: active filters ─── -->
-    <div v-else-if="!filteredUsers.length && (hasActiveFilters || statusFilter !== 'all')" class="asa-card asa-empty">
+    <div v-else-if="!users.length && (hasActiveFilters || statusFilter !== 'all')" class="asa-card asa-empty">
       <span class="asa-tint asa-tint--indigo" aria-hidden="true">
         <v-icon icon="mdi-filter-off-outline" size="32" />
       </span>
@@ -80,7 +80,7 @@
     </div>
 
     <!-- ─── Empty: no users at all ─── -->
-    <div v-else-if="!filteredUsers.length" class="asa-card asa-empty">
+    <div v-else-if="!users.length" class="asa-card asa-empty">
       <span class="asa-tint asa-tint--teal" aria-hidden="true">
         <v-icon icon="mdi-account-group-outline" size="32" />
       </span>
@@ -108,7 +108,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="user in filteredUsers" :key="user.id" class="asa-tr">
+                <tr v-for="user in users" :key="user.id" class="asa-tr">
                   <td>
                     <div class="flex items-center gap-3">
                       <span class="asa-tint asa-avatar asa-avatar--sm" :class="avatarTintOf(user)">
@@ -224,7 +224,7 @@
 
       <!-- Tablet / mobile card list -->
       <div class="lg:hidden! mt-4! space-y-3!">
-        <article v-for="user in filteredUsers" :key="`c-${user.id}`" class="asa-card asa-pcard">
+        <article v-for="user in users" :key="`c-${user.id}`" class="asa-card asa-pcard">
           <span class="asa-tint asa-avatar asa-avatar--lg" :class="avatarTintOf(user)">
             {{ initialsOf(user) }}
           </span>
@@ -277,6 +277,18 @@
             </button>
           </div>
         </article>
+      </div>
+
+      <!-- Infinite scroll footer -->
+      <div class="mt-4! flex flex-col items-center gap-2">
+        <div ref="sentinelRef" class="h-px w-full" aria-hidden="true" />
+        <div v-if="loadingMore" class="flex items-center gap-2 text-sm" style="color: var(--asa-label-2)">
+          <v-progress-circular indeterminate size="18" width="2" />
+          {{ t('users.loadingMore') }}
+        </div>
+        <p v-else-if="!hasMore" class="text-sm" style="color: var(--asa-label-3)">
+          {{ t('users.endOfList') }}
+        </p>
       </div>
     </template>
 
@@ -625,16 +637,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watchEffect } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, watchEffect } from 'vue'
 import CloseCircle from '~/components/icons/CloseCircle.vue'
 import { INSURANCE_TYPE_VALUES } from '~/types/insurance'
+import type { UserStatusCounts } from '~/types/user'
 import { useApi } from '~/composables/useApi'
+import { useUsers } from '~/composables/useUsers'
 import { useEventBus } from '~/composables/useEventBus'
 import { useFormatting } from '~/composables/useFormatting'
 import { usePermissions } from '~/composables/usePermissions'
 
 const { t } = useI18n()
 const { apiFetch } = useApi()
+const { listUsers } = useUsers()
 const { emit, on: onEventBus } = useEventBus()
 const { $toast } = useNuxtApp()
 const { formatJalaliDate } = useFormatting()
@@ -662,12 +677,24 @@ interface UserRow {
   createdAt: string
 }
 
+const PAGE_LIMIT = 20
+
 const users = ref<UserRow[]>([])
 const loading = ref(true)
+const loadingMore = ref(false)
 const statusFilter = ref<StatusFilter>('all')
 const roleFilter = ref('')
 const searchQuery = ref('')
 const busyUserId = ref<string | null>(null)
+const page = ref(1)
+const total = ref(0)
+const counts = ref<UserStatusCounts>({ all: 0, pending: 0, approved: 0, rejected: 0 })
+const hasMore = computed(() => users.value.length < total.value)
+
+const sentinelRef = ref<HTMLElement | null>(null)
+let observer: IntersectionObserver | null = null
+let requestSeq = 0
+let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 // ─── Summary metric cards ───────────────────────
 const metricCards = computed(() => [
@@ -677,7 +704,7 @@ const metricCards = computed(() => [
     desc: t('users.statTotalDesc'),
     tint: 'asa-tint--teal',
     icon: 'mdi-account-group-outline',
-    count: users.value.length,
+    count: counts.value.all,
   },
   {
     key: 'pending',
@@ -685,7 +712,7 @@ const metricCards = computed(() => [
     desc: t('users.statPendingDesc'),
     tint: 'asa-tint--orange',
     icon: 'mdi-clock-outline',
-    count: users.value.filter((u) => u.status === 'pending').length,
+    count: counts.value.pending,
   },
   {
     key: 'approved',
@@ -693,7 +720,7 @@ const metricCards = computed(() => [
     desc: t('users.statApprovedDesc'),
     tint: 'asa-tint--green',
     icon: 'mdi-shield-check-outline',
-    count: users.value.filter((u) => u.status === 'approved').length,
+    count: counts.value.approved,
   },
   {
     key: 'rejected',
@@ -701,7 +728,7 @@ const metricCards = computed(() => [
     desc: t('users.statRejectedDesc'),
     tint: 'asa-tint--rose',
     icon: 'mdi-account-off-outline',
-    count: users.value.filter((u) => u.status === 'rejected').length,
+    count: counts.value.rejected,
   },
 ])
 
@@ -725,16 +752,6 @@ const clearFilters = () => {
 const setStatus = (key: StatusFilter) => {
   statusFilter.value = statusFilter.value === key ? 'all' : key
 }
-
-const filteredUsers = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  return users.value.filter((u) => {
-    if (statusFilter.value !== 'all' && u.status !== statusFilter.value) return false
-    if (roleFilter.value && u.role !== roleFilter.value) return false
-    if (q && !(`${u.fullName || ''}`.toLowerCase().includes(q) || `${u.phone}`.includes(q))) return false
-    return true
-  })
-})
 
 // ─── Role / status presentation ─────────────────
 const roleConfig: Record<string, { pill: string }> = {
@@ -781,21 +798,74 @@ const initialsOf = (u: UserRow) => {
 }
 
 // ─── Data ───────────────────────────────────────
-const fetchUsers = async () => {
+const disconnectObserver = () => {
+  observer?.disconnect()
+  observer = null
+}
+
+const observeSentinel = () => {
+  if (!sentinelRef.value) return
+  disconnectObserver()
+  observer = new IntersectionObserver(
+    (entries) => {
+      const entry = entries[0]
+      if (entry?.isIntersecting && hasMore.value && !loading.value && !loadingMore.value) {
+        page.value += 1
+        loadPage(page.value)
+      }
+    },
+    { rootMargin: '200px 0px' }
+  )
+  observer.observe(sentinelRef.value)
+}
+
+const loadPage = async (pageNum: number) => {
   if (!isManager.value) return
-  loading.value = true
+  const seq = ++requestSeq
+  if (pageNum === 1) loading.value = true
+  else loadingMore.value = true
   try {
-    const response = await apiFetch<{ success: boolean; data: UserRow[] }>('/api/users')
-    if (response.success) {
+    const response = await listUsers({
+      page: pageNum,
+      limit: PAGE_LIMIT,
+      q: searchQuery.value.trim(),
+      status: statusFilter.value,
+      role: roleFilter.value,
+    })
+    if (seq !== requestSeq) return
+    if (!response.success) {
+      $toast.error(t('users.fetchError'))
+      return
+    }
+    total.value = response.pagination?.total ?? response.data.length
+    if (response.counts) counts.value = response.counts
+    if (pageNum === 1) {
       users.value = response.data
     } else {
-      $toast.error(t('users.fetchError'))
+      const existing = new Set(users.value.map((u) => u.id))
+      const fresh = response.data.filter((u) => !existing.has(u.id))
+      users.value = [...users.value, ...fresh]
+      // Guard against offset drift when records shift between requests.
+      if (response.data.length === 0 || fresh.length === 0) {
+        total.value = users.value.length
+      }
     }
+    await nextTick()
+    observeSentinel()
   } catch {
-    $toast.error(t('users.serverError'))
+    if (seq === requestSeq) $toast.error(t('users.serverError'))
   } finally {
-    loading.value = false
+    if (seq === requestSeq) {
+      loading.value = false
+      loadingMore.value = false
+    }
   }
+}
+
+const fetchUsers = () => {
+  disconnectObserver()
+  page.value = 1
+  return loadPage(1)
 }
 
 // ─── Confirm action dialog ──────────────────────
@@ -1287,6 +1357,18 @@ const isBusy = (id: string) => busyUserId.value === id
 
 onMounted(() => {
   fetchUsers()
+})
+
+watch(searchQuery, () => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => fetchUsers(), 400)
+})
+
+watch([roleFilter, statusFilter], () => fetchUsers())
+
+onBeforeUnmount(() => {
+  disconnectObserver()
+  if (searchTimer) clearTimeout(searchTimer)
 })
 
 onEventBus('user:changed', () => {
