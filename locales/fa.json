@@ -799,7 +799,8 @@
       "lab": "آزمایشگاه",
       "pharmacy": "داروخانه",
       "patient": "بیمار",
-      "clinic_staff": "پرسنل کلینیک"
+      "clinic_staff": "پرسنل کلینیک",
+      "receptionist": "پذیرش"
     },
     "statuses": {
       "pending": "در انتظار بررسی",
@@ -871,7 +872,83 @@
     "addressPlaceholder": "مثلاً: تهران، خیابان ولیعصر، پلاک ۴۵",
     "nationalIdPlaceholder": "۱۰ رقم",
     "insuranceCodePlaceholder": "کد بیمه (اختیاری)",
-    "approvePatientSubmit": "ایجاد و تأیید"
+    "approvePatientSubmit": "ایجاد و تأیید",
+    "addUser": "افزودن کاربر",
+    "createUserTitle": "افزودن کاربر پرسنل",
+    "createUserSub": "حساب کاربری پرسنل را ایجاد کنید. کاربر در اولین ورود باید رمز عبور خود را تغییر دهد.",
+    "password": "رمز عبور موقت",
+    "passwordPlaceholder": "حداقل ۸ کاراکتر",
+    "organizationName": "نام سازمان / مرکز",
+    "organizationNamePlaceholder": "مثلاً: آزمایشگاه مرکزی",
+    "createUserSubmit": "ایجاد کاربر",
+    "userCreated": "کاربر پرسنل با موفقیت ایجاد شد.",
+    "createUserError": "خطا در ایجاد کاربر.",
+    "phoneTaken": "این شماره تلفن قبلاً ثبت شده است.",
+    "fullNameRequired": "نام کامل الزامی است (حداقل ۲ کاراکتر)",
+    "passwordTooShort": "رمز عبور باید حداقل ۸ کاراکتر باشد",
+    "organizationRequired": "برای نقش آزمایشگاه یا داروخانه، نام سازمان الزامی است",
+    "managePermissions": "مدیریت دسترسی‌ها",
+    "accessTitle": "مدیریت دسترسی‌های کاربر",
+    "accessSub": "دسترسی‌های این کاربر را متناسب با وظایفش تنظیم کنید.",
+    "accessHint": "موارد هم‌راستا با پیش‌فرض نقش علامت‌گذاری شده‌اند. تغییرات به‌صورت فوری اعمال می‌شود.",
+    "resetToRoleDefaults": "بازگشت به پیش‌فرض نقش",
+    "roleDefaultBadge": "پیش‌فرض نقش",
+    "customBadge": "سفارشی",
+    "permissionsLoadError": "خطا در دریافت دسترسی‌های کاربر.",
+    "permissionsSaved": "دسترسی‌های کاربر ذخیره شد.",
+    "permissionsSaveError": "خطا در ذخیره دسترسی‌های کاربر.",
+    "permissionGroups": {
+      "patients": "بیماران",
+      "dailyReports": "گزارش مالی روزانه",
+      "tasks": "مدیریت وظایف",
+      "documentIntelligence": "هوش مصنوعی اسناد"
+    },
+    "permissions": {
+      "patients": {
+        "view": "مشاهده بیماران",
+        "create": "ثبت بیمار جدید",
+        "edit": "ویرایش اطلاعات بیمار",
+        "delete": "حذف بیمار",
+        "clinical": "دسترسی به پرونده بالینی",
+        "attachments": "مدیریت پیوست‌ها"
+      },
+      "dailyReports": {
+        "view": "مشاهده برگه روزانه",
+        "manage": "ثبت و ویرایش برگه روزانه"
+      },
+      "tasks": {
+        "view": "مشاهده وظایف",
+        "update": "تغییر وضعیت وظایف",
+        "manage": "ایجاد و ویرایش وظایف"
+      },
+      "documentIntelligence": {
+        "view": "مشاهده تحلیل اسناد",
+        "manage": "اجرای تحلیل و ثبت آزمایش‌ها"
+      }
+    },
+    "permissionDescriptions": {
+      "patients": {
+        "view": "مشاهده فهرست و اطلاعات پایه بیماران",
+        "create": "افزودن بیمار جدید به سیستم",
+        "edit": "به‌روزرسانی اطلاعات جمعیت‌شناختی و تماس بیمار",
+        "delete": "حذف کامل پرونده بیمار (غیرقابل بازگشت)",
+        "clinical": "سوابق پزشکی، بارداری، واکسیناسیون و پیگیری‌ها",
+        "attachments": "بارگذاری و حذف فایل‌های پرونده بیمار"
+      },
+      "dailyReports": {
+        "view": "مشاهده گزارش‌های مالی روزانه و انواع ویزیت",
+        "manage": "ثبت ردیف‌های برگه روزانه و تکمیل گزارش مالی"
+      },
+      "tasks": {
+        "view": "مشاهده برد وظایف و جزئیات هر وظیفه",
+        "update": "تغییر وضعیت وظایف (در انتظار، در حال انجام، انجام‌شده)",
+        "manage": "ایجاد وظیفه جدید، ویرایش و تعیین مسئول"
+      },
+      "documentIntelligence": {
+        "view": "مشاهده صف اسناد و نتایج استخراج‌شده",
+        "manage": "اجرای تحلیل هوش مصنوعی و تایید آزمایش‌های استخراج‌شده"
+      }
+    }
   },
   "messaging": {
     "title": "پیام‌ها",

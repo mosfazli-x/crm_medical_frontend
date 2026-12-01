@@ -363,16 +363,28 @@ const { openEdit } = usePatientFormDialog()
 const { on, off } = useEventBus()
 const { apiFetch } = useApi()
 const { $toast } = useNuxtApp()
+const { can } = usePermissions()
+const { user } = useAuth()
+
+const canViewClinical = computed(() => can('patients.clinical'))
+
+// The full record page is clinical-only. Demographics staff are sent back to
+// the patient list, where they can still open the basic profile or edit form.
+watchEffect(() => {
+  if (user.value && !canViewClinical.value) {
+    void navigateTo('/patients')
+  }
+})
 
 const patientId = computed(() => String(route.params.id || ''))
 
 const { profile, loading: profileLoading, error: profileError, fetchProfile, refresh: refreshProfile, reset } =
-  usePatientProfile({ patientId: patientId.value, autoFetch: true })
+  usePatientProfile({ patientId: patientId.value, autoFetch: !user.value || canViewClinical.value })
 
 const record = usePatientRecord(profile)
 
 watch(patientId, (newId) => {
-  if (newId) {
+  if (newId && canViewClinical.value) {
     reset()
     fetchProfile()
   }

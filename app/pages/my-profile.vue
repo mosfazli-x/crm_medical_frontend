@@ -455,6 +455,8 @@ const roleLabel = computed(() => {
     pharmacy: t('users.roles.pharmacy'),
     lab: t('users.roles.lab'),
     patient: t('users.roles.patient'),
+    clinic_staff: t('users.roles.clinic_staff'),
+    receptionist: t('users.roles.receptionist'),
   }
   return roles[userData.value?.role ?? ''] || t('users.roles.patient')
 })

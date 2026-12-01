@@ -7,6 +7,10 @@
         <p class="dash-head__date">{{ t('users.subtitle') }}</p>
       </div>
       <div class="dash-head__actions">
+        <button class="asa-btn asa-btn--primary" @click="openCreateUserDialog">
+          <v-icon size="16">mdi-account-plus-outline</v-icon>
+          {{ t('users.addUser') }}
+        </button>
         <button class="asa-btn asa-btn--ghost" :disabled="loading" :aria-label="t('users.refresh')"
           @click="fetchUsers">
           <v-icon size="16" :class="{ 'us-spin': loading }">mdi-refresh</v-icon>
@@ -140,6 +144,16 @@
                   <td class="whitespace-nowrap!">{{ formatJalaliDate(user.createdAt) }}</td>
                   <td class="text-center!">
                     <div class="flex items-center justify-center gap-0.5">
+                      <v-tooltip v-if="user.role !== 'admin_doctor'" :text="t('users.managePermissions')" location="top">
+                        <template #activator="{ props }">
+                          <button v-bind="props" type="button" class="asa-icon-btn"
+                            :aria-label="t('users.managePermissions')" :disabled="isBusy(user.id)"
+                            @click="openPermissionsDialog(user)">
+                            <v-icon size="18">mdi-shield-key-outline</v-icon>
+                          </button>
+                        </template>
+                      </v-tooltip>
+
                       <v-tooltip v-if="user.role === 'doctor'" :text="t('users.editDoctorProfile')" location="top">
                         <template #activator="{ props }">
                           <button v-bind="props" type="button" class="asa-icon-btn asa-icon-btn--blue"
@@ -230,6 +244,11 @@
             </p>
           </div>
           <div class="asa-pcard__actions">
+            <button v-if="user.role !== 'admin_doctor'" type="button" class="asa-icon-btn"
+              :aria-label="t('users.managePermissions')" :disabled="isBusy(user.id)"
+              @click="openPermissionsDialog(user)">
+              <v-icon size="18">mdi-shield-key-outline</v-icon>
+            </button>
             <button v-if="user.role === 'doctor'" type="button" class="asa-icon-btn asa-icon-btn--blue"
               :aria-label="t('users.editDoctorProfile')" :disabled="isBusy(user.id)"
               @click="openDoctorProfileDialog(user)">
@@ -473,22 +492,158 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <!-- ─── Create staff user dialog ─── -->
+    <v-dialog v-model="createUserDialog" max-width="560">
+      <v-card class="asa-dialog overflow-hidden!" elevation="0">
+        <div class="asa-dialog__head">
+          <div class="min-w-0">
+            <h2 class="asa-dialog__title">{{ t('users.createUserTitle') }}</h2>
+            <span class="asa-dialog__sub">{{ t('users.createUserSub') }}</span>
+          </div>
+          <v-btn icon variant="text" size="small" class="!text-slate-400 hover:!text-slate-800"
+            @click="createUserDialog = false">
+            <CloseCircle class="w-6! h-6! fill-slate-600! dark:!fill-slate-200!" />
+          </v-btn>
+        </div>
+
+        <v-card-text class="asa-dialog__body">
+          <div class="grid grid-cols-1! sm:grid-cols-2! gap-x-4! gap-y-3!">
+            <div class="asa-field sm:col-span-2!">
+              <label class="asa-field-label">{{ t('users.fullName') }}</label>
+              <v-text-field v-model="createUserForm.fullName" variant="solo" density="comfortable" hide-details
+                :error-messages="createUserErrors.fullName" />
+            </div>
+            <div class="asa-field">
+              <label class="asa-field-label">{{ t('users.phone') }}</label>
+              <v-text-field v-model="createUserForm.phone" variant="solo" density="comfortable" hide-details
+                dir="ltr" placeholder="09xxxxxxxxx" :error-messages="createUserErrors.phone" />
+            </div>
+            <div class="asa-field">
+              <label class="asa-field-label">{{ t('users.role') }}</label>
+              <v-select v-model="createUserForm.role" :items="staffRoleOptions" item-title="label" item-value="value"
+                variant="solo" density="comfortable" hide-details />
+            </div>
+            <div class="asa-field sm:col-span-2!">
+              <label class="asa-field-label">{{ t('users.password') }}</label>
+              <v-text-field v-model="createUserForm.password" variant="solo" density="comfortable" hide-details
+                type="password" autocomplete="new-password" :placeholder="t('users.passwordPlaceholder')"
+                :error-messages="createUserErrors.password" />
+            </div>
+            <div v-if="needsOrganization" class="asa-field sm:col-span-2!">
+              <label class="asa-field-label">{{ t('users.organizationName') }}</label>
+              <v-text-field v-model="createUserForm.organizationName" variant="solo" density="comfortable" hide-details
+                :placeholder="t('users.organizationNamePlaceholder')"
+                :error-messages="createUserErrors.organizationName" />
+            </div>
+          </div>
+        </v-card-text>
+
+        <v-card-actions class="asa-dialog__foot">
+          <v-spacer />
+          <button class="asa-btn asa-btn--ghost" @click="createUserDialog = false">{{ t('common.cancel') }}</button>
+          <button class="asa-btn asa-btn--primary" :disabled="createUserSaving" @click="submitCreateUser">
+            <v-icon size="16">mdi-account-plus-outline</v-icon>
+            {{ t('users.createUserSubmit') }}
+          </button>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- ─── User access editor ─── -->
+    <v-dialog v-model="permissionsDialog" max-width="620">
+      <v-card class="asa-dialog overflow-hidden!" elevation="0">
+        <div class="asa-dialog__head">
+          <div class="min-w-0">
+            <h2 class="asa-dialog__title">{{ t('users.accessTitle') }}</h2>
+            <span class="asa-dialog__sub">
+              {{ permissionsUser?.fullName || t('users.noName') }} •
+              {{ roleLabel(permissionsUser?.role || '') }}
+            </span>
+          </div>
+          <v-btn icon variant="text" size="small" class="!text-slate-400 hover:!text-slate-800"
+            @click="permissionsDialog = false">
+            <CloseCircle class="w-6! h-6! fill-slate-600! dark:!fill-slate-200!" />
+          </v-btn>
+        </div>
+
+        <v-card-text class="asa-dialog__body">
+          <div v-if="permissionsLoading" class="py-8! flex justify-center">
+            <v-progress-circular indeterminate color="primary" size="32" />
+          </div>
+          <template v-else>
+            <p class="text-sm mb-3!" style="color: var(--asa-label-2)">{{ t('users.accessHint') }}</p>
+            <div v-for="group in permissionGroups" :key="group.key" class="mb-4! last:mb-0!">
+              <p class="text-xs font-semibold mb-2!" style="color: var(--asa-label-3)">
+                {{ t(`users.permissionGroups.${group.key}`) }}
+              </p>
+              <div class="space-y-2!">
+                <div v-for="key in group.permissions" :key="key"
+                  class="flex items-start gap-3 p-3! rounded-xl! border! cursor-pointer! transition-colors"
+                  :style="{ borderColor: 'var(--asa-border)', background: isGranted(key) ? 'var(--asa-surface)' : 'transparent' }"
+                  @click="togglePermission(key, !isGranted(key))">
+                  <span class="shrink-0! mt-0.5!" @click.stop>
+                    <v-switch :model-value="isGranted(key)" color="#5f8feb" density="compact" hide-details inset
+                      @update:model-value="onPermissionToggle(key, $event)" />
+                  </span>
+                  <span class="min-w-0">
+                    <span class="flex items-center gap-2 flex-wrap">
+                      <span class="font-semibold text-sm">{{ t(`users.permissions.${key}`) }}</span>
+                      <span v-if="isOverridden(key)" class="asa-pill asa-pill--amber !text-[10px]">
+                        {{ t('users.customBadge') }}
+                      </span>
+                      <span v-else-if="isRoleDefault(key)" class="asa-pill asa-pill--neutral !text-[10px]">
+                        {{ t('users.roleDefaultBadge') }}
+                      </span>
+                    </span>
+                    <span class="block text-xs mt-0.5!" style="color: var(--asa-label-2)">
+                      {{ t(`users.permissionDescriptions.${key}`) }}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </v-card-text>
+
+        <v-card-actions class="asa-dialog__foot">
+          <button class="asa-btn asa-btn--ghost asa-btn--sm" :disabled="permissionsLoading" @click="resetToRoleDefaults">
+            <v-icon size="14">mdi-restore</v-icon>
+            {{ t('users.resetToRoleDefaults') }}
+          </button>
+          <v-spacer />
+          <button class="asa-btn asa-btn--ghost" @click="permissionsDialog = false">{{ t('common.cancel') }}</button>
+          <button class="asa-btn asa-btn--primary" :disabled="permissionsSaving || permissionsLoading"
+            @click="savePermissions">
+            <v-icon size="16">mdi-content-save-outline</v-icon>
+            {{ t('common.save') }}
+          </button>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </UiPageContainer>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watchEffect } from 'vue'
 import CloseCircle from '~/components/icons/CloseCircle.vue'
 import { INSURANCE_TYPE_VALUES } from '~/types/insurance'
 import { useApi } from '~/composables/useApi'
 import { useEventBus } from '~/composables/useEventBus'
 import { useFormatting } from '~/composables/useFormatting'
+import { usePermissions } from '~/composables/usePermissions'
 
 const { t } = useI18n()
 const { apiFetch } = useApi()
 const { emit, on: onEventBus } = useEventBus()
 const { $toast } = useNuxtApp()
 const { formatJalaliDate } = useFormatting()
+const { user: currentUser } = useAuth()
+const { isManager } = usePermissions()
+
+watchEffect(() => {
+  if (currentUser.value && !isManager.value) void navigateTo('/dashboard')
+})
 
 type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected'
 type ConfirmAction = 'approve' | 'reject' | 'deactivate' | 'activate'
@@ -503,6 +658,7 @@ interface UserRow {
   patientId: string | null
   smsEnabled: boolean
   telegramEnabled: boolean
+  permissionOverrides?: Record<string, boolean> | null
   createdAt: string
 }
 
@@ -550,7 +706,7 @@ const metricCards = computed(() => [
 ])
 
 // ─── Filters ────────────────────────────────────
-const ROLES = ['admin_doctor', 'doctor', 'lab', 'pharmacy', 'patient', 'clinic_staff'] as const
+const ROLES = ['admin_doctor', 'doctor', 'lab', 'pharmacy', 'patient', 'clinic_staff', 'receptionist'] as const
 
 const roleFilterOptions = computed(() =>
   ROLES.map((r) => ({ title: roleLabel(r), value: r }))
@@ -588,6 +744,7 @@ const roleConfig: Record<string, { pill: string }> = {
   pharmacy: { pill: 'asa-pill--green' },
   patient: { pill: 'asa-pill--amber' },
   clinic_staff: { pill: 'asa-pill--neutral' },
+  receptionist: { pill: 'asa-pill--indigo' },
 }
 
 const statusConfig: Record<string, { pill: string }> = {
@@ -625,6 +782,7 @@ const initialsOf = (u: UserRow) => {
 
 // ─── Data ───────────────────────────────────────
 const fetchUsers = async () => {
+  if (!isManager.value) return
   loading.value = true
   try {
     const response = await apiFetch<{ success: boolean; data: UserRow[] }>('/api/users')
@@ -957,6 +1115,171 @@ const saveDoctorProfile = async () => {
     $toast.error(t('users.profileSaveError'))
   } finally {
     profileSaving.value = false
+  }
+}
+
+// ─── Create staff user dialog ───────────────────
+const createUserDialog = ref(false)
+const createUserSaving = ref(false)
+const createUserErrors = ref<Record<string, string>>({})
+const createUserForm = ref({
+  fullName: '',
+  phone: '',
+  password: '',
+  role: 'receptionist',
+  organizationName: '',
+})
+
+const staffRoleOptions = computed(() => [
+  { label: t('users.roles.doctor'), value: 'doctor' },
+  { label: t('users.roles.receptionist'), value: 'receptionist' },
+  { label: t('users.roles.lab'), value: 'lab' },
+  { label: t('users.roles.pharmacy'), value: 'pharmacy' },
+])
+
+const needsOrganization = computed(() => ['lab', 'pharmacy'].includes(createUserForm.value.role))
+
+const openCreateUserDialog = () => {
+  createUserForm.value = { fullName: '', phone: '', password: '', role: 'receptionist', organizationName: '' }
+  createUserErrors.value = {}
+  createUserDialog.value = true
+}
+
+const validateCreateUser = () => {
+  const errors: Record<string, string> = {}
+  if (createUserForm.value.fullName.trim().length < 2) errors.fullName = t('users.fullNameRequired')
+  if (!/^09\d{9}$/.test(createUserForm.value.phone.trim())) errors.phone = t('users.phoneInvalid')
+  if (createUserForm.value.password.length < 8) errors.password = t('users.passwordTooShort')
+  if (needsOrganization.value && !createUserForm.value.organizationName.trim()) {
+    errors.organizationName = t('users.organizationRequired')
+  }
+  createUserErrors.value = errors
+  return Object.keys(errors).length === 0
+}
+
+const submitCreateUser = async () => {
+  if (!validateCreateUser()) return
+  createUserSaving.value = true
+  try {
+    const payload: Record<string, string> = {
+      fullName: createUserForm.value.fullName.trim(),
+      phone: createUserForm.value.phone.trim(),
+      password: createUserForm.value.password,
+      role: createUserForm.value.role,
+    }
+    if (needsOrganization.value) payload.organizationName = createUserForm.value.organizationName.trim()
+
+    const response = await apiFetch<{ success: boolean }>('/api/users', { method: 'POST', body: payload })
+    if (response.success) {
+      $toast.success(t('users.userCreated'))
+      createUserDialog.value = false
+      await fetchUsers()
+    } else {
+      $toast.error(t('users.createUserError'))
+    }
+  } catch (error) {
+    const status = (error as { response?: { status?: number }; status?: number }).response?.status
+      || (error as { status?: number }).status
+    $toast.error(status === 409 ? t('users.phoneTaken') : t('users.createUserError'))
+  } finally {
+    createUserSaving.value = false
+  }
+}
+
+// ─── Access (permission) editor ─────────────────
+interface PermissionGroup {
+  key: string
+  permissions: string[]
+}
+
+const permissionsDialog = ref(false)
+const permissionsLoading = ref(false)
+const permissionsSaving = ref(false)
+const permissionsUser = ref<UserRow | null>(null)
+const permissionGroups = ref<PermissionGroup[]>([])
+const rolePresets = ref<Record<string, string[]>>({})
+const permissionDraft = ref<Record<string, boolean>>({})
+const effectivePermissions = ref<Set<string>>(new Set())
+const catalogLoaded = ref(false)
+
+const rolePresetSet = computed(() => new Set(rolePresets.value[permissionsUser.value?.role || ''] ?? []))
+
+const rebuildEffective = () => {
+  const set = new Set(rolePresetSet.value)
+  for (const [key, allowed] of Object.entries(permissionDraft.value)) {
+    if (allowed) set.add(key)
+    else set.delete(key)
+  }
+  effectivePermissions.value = set
+}
+
+const isGranted = (key: string) => effectivePermissions.value.has(key)
+
+const isRoleDefault = (key: string) => rolePresetSet.value.has(key)
+
+const isOverridden = (key: string) => Object.prototype.hasOwnProperty.call(permissionDraft.value, key)
+
+const togglePermission = (key: string, value: boolean) => {
+  const next: Record<string, boolean> = {}
+  for (const [existingKey, existingValue] of Object.entries(permissionDraft.value)) {
+    if (existingKey !== key) next[existingKey] = existingValue
+  }
+  if (value !== rolePresetSet.value.has(key)) next[key] = value
+  permissionDraft.value = next
+  rebuildEffective()
+}
+
+const onPermissionToggle = (key: string, value: unknown) => togglePermission(key, Boolean(value))
+
+const resetToRoleDefaults = () => {
+  permissionDraft.value = {}
+  rebuildEffective()
+}
+
+const openPermissionsDialog = async (user: UserRow) => {
+  permissionsUser.value = user
+  permissionDraft.value = { ...(user.permissionOverrides ?? {}) }
+  permissionsDialog.value = true
+  permissionsLoading.value = true
+  try {
+    if (!catalogLoaded.value) {
+      const catalog = await apiFetch<{
+        success: boolean
+        data?: { groups: PermissionGroup[]; roles: Record<string, string[]> }
+      }>('/api/users/permissions')
+      permissionGroups.value = catalog.data?.groups ?? []
+      rolePresets.value = catalog.data?.roles ?? {}
+      catalogLoaded.value = true
+    }
+    rebuildEffective()
+  } catch {
+    $toast.error(t('users.permissionsLoadError'))
+    permissionsDialog.value = false
+  } finally {
+    permissionsLoading.value = false
+  }
+}
+
+const savePermissions = async () => {
+  const user = permissionsUser.value
+  if (!user) return
+  permissionsSaving.value = true
+  try {
+    const response = await apiFetch<{ success: boolean }>(`/api/users/${user.id}/permissions`, {
+      method: 'PUT',
+      body: { overrides: permissionDraft.value },
+    })
+    if (response.success) {
+      $toast.success(t('users.permissionsSaved'))
+      permissionsDialog.value = false
+      await fetchUsers()
+    } else {
+      $toast.error(t('users.permissionsSaveError'))
+    }
+  } catch {
+    $toast.error(t('users.permissionsSaveError'))
+  } finally {
+    permissionsSaving.value = false
   }
 }
 

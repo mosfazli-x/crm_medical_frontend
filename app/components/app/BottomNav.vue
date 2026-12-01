@@ -1,7 +1,7 @@
 <template>
   <nav class="app-bottomnav" aria-label="ناوبری اصلی">
     <NuxtLink
-      v-for="item in APP_NAV"
+      v-for="item in navItems"
       :key="item.path"
       :to="item.path"
       class="app-bottomnav__item"
@@ -14,8 +14,7 @@
 </template>
 
 <script setup lang="ts">
-import { APP_NAV } from '~/data/appNav'
-
+const navItems = useAppNav()
 const route = useRoute()
 
 const isActive = (path: string) => {

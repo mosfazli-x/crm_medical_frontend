@@ -81,6 +81,7 @@ const roleLabel = computed(() => {
     lab: 'آزمایشگاه',
     pharmacy: 'داروخانه',
     patient: 'بیمار',
+    receptionist: 'پذیرش',
   }
   return map[user.value?.role || ''] || 'کاربر'
 })

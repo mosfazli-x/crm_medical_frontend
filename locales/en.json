@@ -799,7 +799,8 @@
       "lab": "Laboratory",
       "pharmacy": "Pharmacy",
       "patient": "Patient",
-      "clinic_staff": "Clinic Staff"
+      "clinic_staff": "Clinic Staff",
+      "receptionist": "Receptionist"
     },
     "statuses": {
       "pending": "Pending Review",
@@ -871,7 +872,83 @@
     "addressPlaceholder": "e.g. Tehran, Valiasr St., No. 45",
     "nationalIdPlaceholder": "10 digits",
     "insuranceCodePlaceholder": "Insurance code (optional)",
-    "approvePatientSubmit": "Create & Approve"
+    "approvePatientSubmit": "Create & Approve",
+    "addUser": "Add User",
+    "createUserTitle": "Add Staff User",
+    "createUserSub": "Create a staff account. The user must change their password on first sign-in.",
+    "password": "Temporary password",
+    "passwordPlaceholder": "At least 8 characters",
+    "organizationName": "Organization / Center",
+    "organizationNamePlaceholder": "e.g. Central Laboratory",
+    "createUserSubmit": "Create User",
+    "userCreated": "Staff user created successfully.",
+    "createUserError": "Error creating user.",
+    "phoneTaken": "This phone number is already registered.",
+    "fullNameRequired": "Full name is required (min 2 characters)",
+    "passwordTooShort": "Password must be at least 8 characters",
+    "organizationRequired": "Organization name is required for lab or pharmacy roles",
+    "managePermissions": "Manage access",
+    "accessTitle": "Manage User Access",
+    "accessSub": "Adjust this user's access to match their responsibilities.",
+    "accessHint": "Items matching the role defaults are marked. Changes take effect immediately.",
+    "resetToRoleDefaults": "Reset to role defaults",
+    "roleDefaultBadge": "Role default",
+    "customBadge": "Custom",
+    "permissionsLoadError": "Error loading user permissions.",
+    "permissionsSaved": "User permissions saved.",
+    "permissionsSaveError": "Error saving user permissions.",
+    "permissionGroups": {
+      "patients": "Patients",
+      "dailyReports": "Daily financial worksheet",
+      "tasks": "Task management",
+      "documentIntelligence": "Document AI"
+    },
+    "permissions": {
+      "patients": {
+        "view": "View patients",
+        "create": "Create patients",
+        "edit": "Edit patient details",
+        "delete": "Delete patients",
+        "clinical": "Clinical record access",
+        "attachments": "Manage attachments"
+      },
+      "dailyReports": {
+        "view": "View daily worksheet",
+        "manage": "Complete daily worksheet"
+      },
+      "tasks": {
+        "view": "View tasks",
+        "update": "Update task status",
+        "manage": "Create and edit tasks"
+      },
+      "documentIntelligence": {
+        "view": "View document analysis",
+        "manage": "Run analysis and confirm tests"
+      }
+    },
+    "permissionDescriptions": {
+      "patients": {
+        "view": "See the patient list and basic details",
+        "create": "Add new patients to the system",
+        "edit": "Update patient demographics and contact details",
+        "delete": "Permanently remove a patient record",
+        "clinical": "Medical history, pregnancy, vaccinations and follow-ups",
+        "attachments": "Upload and delete patient record files"
+      },
+      "dailyReports": {
+        "view": "See daily financial reports and visit types",
+        "manage": "Add worksheet rows and complete the financial report"
+      },
+      "tasks": {
+        "view": "See the task board and task details",
+        "update": "Move tasks between pending, in-progress and done",
+        "manage": "Create new tasks, edit them and assign owners"
+      },
+      "documentIntelligence": {
+        "view": "See the document queue and extracted results",
+        "manage": "Run AI analysis and confirm extracted tests"
+      }
+    }
   },
   "messaging": {
     "title": "Messages",

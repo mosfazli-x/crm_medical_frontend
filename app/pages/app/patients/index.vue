@@ -1,7 +1,7 @@
 <template>
   <div class="app-rise">
     <div class="app-header-actions">
-      <button type="button" class="app-btn app-btn--primary" style="width: auto;" @click="openAddPatient">
+      <button v-if="can('patients.create')" type="button" class="app-btn app-btn--primary" style="width: auto;" @click="openAddPatient">
         <Icon name="lucide:plus" size="18" />
         <span>ثبت بیمار جدید</span>
       </button>
@@ -164,6 +164,7 @@ definePageMeta({ layout: 'app', appTitle: 'بیماران', appSubtitle: 'پرو
 
 const { listPatients } = usePatients()
 const { pn } = useLang()
+const { can } = usePermissions()
 const { openCreate } = usePatientFormDialog()
 
 const openAddPatient = () => {

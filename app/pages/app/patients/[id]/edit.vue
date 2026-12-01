@@ -208,6 +208,8 @@ const route = useRoute()
 const id = computed(() => String(route.params.id))
 const { apiFetch } = useApi()
 const { $toast } = useNuxtApp()
+const { can } = usePermissions()
+const canViewClinical = computed(() => can('patients.clinical'))
 
 const loading = ref(true)
 const error = ref(false)
@@ -293,6 +295,10 @@ function fill(data: PatientFullProfile) {
 }
 
 async function load() {
+  if (!canViewClinical.value) {
+    await navigateTo('/app/patients')
+    return
+  }
   loading.value = true
   error.value = false
   try {

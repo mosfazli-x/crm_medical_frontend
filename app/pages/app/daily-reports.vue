@@ -1,6 +1,10 @@
 <template>
   <div class="worksheet-page">
-    <section v-if="!canView" class="app-empty" role="status">
+    <section v-if="!ready" class="app-card app-pad worksheet-loading" role="status" aria-busy="true">
+      <v-progress-circular indeterminate size="24" width="2" />
+      <span>{{ t('dailyReports.sheet.loadingOptions') }}</span>
+    </section>
+    <section v-else-if="!canView" class="app-empty" role="status">
       <span class="app-empty__icon"><Icon name="lucide:shield-off" size="26" /></span>
       <p>{{ t('cashbook.accessDenied') }}</p>
       <NuxtLink to="/app" class="app-btn app-btn--ghost">{{ t('cashbook.backToDashboard') }}</NuxtLink>
@@ -30,6 +34,7 @@
 
 <script setup lang="ts">
 import type { PatientOption, DailyReportVisitType } from '~/types/report'
+import { useClientReady } from '~/composables/useClientReady'
 
 definePageMeta({
   layout: 'app',
@@ -53,8 +58,10 @@ interface OptionsCache {
 
 const { t } = useI18n()
 const { user } = useAuth()
+const { can } = usePermissions()
 const { listPatients, listVisitTypes } = useDailyReports()
-const canView = computed(() => ['admin_doctor', 'doctor'].includes(user.value?.role || ''))
+const ready = useClientReady()
+const canView = computed(() => ready.value && can('dailyReports.view'))
 const patients = ref<PatientOption[]>([])
 const visitTypes = ref<DailyReportVisitType[]>([])
 const optionsLoading = ref(false)

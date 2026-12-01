@@ -7,7 +7,7 @@
         <p class="dash-head__date">{{ t('patients.subtitle') }}</p>
       </div>
       <div class="dash-head__actions">
-        <AddNewPatientButton />
+        <AddNewPatientButton v-if="can('patients.create')" />
         <PatientFormDialog />
       </div>
     </header>
@@ -181,7 +181,7 @@
                   <td>{{ formatJalaliDate(patient.createdAt) }}</td>
                   <td class="text-center!">
                     <div class="flex items-center justify-center gap-0.5">
-                      <v-tooltip :text="t('patients.fullRecord')" location="top">
+                      <v-tooltip v-if="can('patients.clinical')" :text="t('patients.fullRecord')" location="top">
                         <template #activator="{ props }">
                           <button v-bind="props" type="button" class="asa-icon-btn"
                             :aria-label="t('patients.fullRecord')" @click.stop="navigateTo(`/patients/${patient.id}`)">
@@ -190,7 +190,7 @@
                         </template>
                       </v-tooltip>
 
-                      <v-tooltip :text="t('patients.printRecord')" location="top">
+                      <v-tooltip v-if="can('patients.clinical')" :text="t('patients.printRecord')" location="top">
                         <template #activator="{ props }">
                           <button v-bind="props" type="button" class="asa-icon-btn asa-icon-btn--blue"
                             :aria-label="t('patients.printRecord')" @click.stop="openFullRecord(patient)">
@@ -199,7 +199,7 @@
                         </template>
                       </v-tooltip>
 
-                      <v-tooltip :text="t('patients.sendSms')" location="top">
+                      <v-tooltip v-if="isClinicalUser" :text="t('patients.sendSms')" location="top">
                         <template #activator="{ props }">
                           <button v-bind="props" type="button" class="asa-icon-btn asa-icon-btn--teal"
                             :aria-label="t('patients.sendSms')" @click.stop="openSmsModal(patient)">
@@ -208,7 +208,7 @@
                         </template>
                       </v-tooltip>
 
-                      <v-tooltip :text="t('patients.editInfo')" location="top">
+                      <v-tooltip v-if="can('patients.edit')" :text="t('patients.editInfo')" location="top">
                         <template #activator="{ props }">
                           <button v-bind="props" type="button" class="asa-icon-btn asa-icon-btn--green"
                             :aria-label="t('patients.editInfo')" @click.stop="openPatientForEdit(patient)">
@@ -217,7 +217,7 @@
                         </template>
                       </v-tooltip>
 
-                      <v-tooltip :text="t('patients.deleteRecord')" location="top">
+                      <v-tooltip v-if="can('patients.delete')" :text="t('patients.deleteRecord')" location="top">
                         <template #activator="{ props }">
                           <button v-bind="props" type="button" class="asa-icon-btn asa-icon-btn--rose"
                             :aria-label="t('patients.deleteRecord')" @click.stop="confirmDelete(patient)">
@@ -260,19 +260,19 @@
             </p>
           </div>
           <div class="asa-pcard__actions">
-            <button type="button" class="asa-icon-btn" :aria-label="t('patients.fullRecord')"
+            <button v-if="can('patients.clinical')" type="button" class="asa-icon-btn" :aria-label="t('patients.fullRecord')"
               @click.stop="navigateTo(`/patients/${patient.id}`)">
               <v-icon size="18">mdi-file-document-outline</v-icon>
             </button>
-            <button type="button" class="asa-icon-btn asa-icon-btn--teal" :aria-label="t('patients.sendSms')"
+            <button v-if="isClinicalUser" type="button" class="asa-icon-btn asa-icon-btn--teal" :aria-label="t('patients.sendSms')"
               @click.stop="openSmsModal(patient)">
               <v-icon size="18">mdi-message-text-outline</v-icon>
             </button>
-            <button type="button" class="asa-icon-btn asa-icon-btn--green" :aria-label="t('patients.editInfo')"
+            <button v-if="can('patients.edit')" type="button" class="asa-icon-btn asa-icon-btn--green" :aria-label="t('patients.editInfo')"
               @click.stop="openPatientForEdit(patient)">
               <v-icon size="18">mdi-pencil-outline</v-icon>
             </button>
-            <button type="button" class="asa-icon-btn asa-icon-btn--rose" :aria-label="t('patients.deleteRecord')"
+            <button v-if="can('patients.delete')" type="button" class="asa-icon-btn asa-icon-btn--rose" :aria-label="t('patients.deleteRecord')"
               @click.stop="confirmDelete(patient)">
               <TrashBin class="w-4! h-4! fill-current" />
             </button>
@@ -393,6 +393,9 @@ import type { PatientListItem, PatientProfile } from '~/types/patient'
 import { countryName } from '~/composables/useCountries'
 
 const { t } = useI18n()
+const { can } = usePermissions()
+const { user } = useAuth()
+const isClinicalUser = computed(() => user.value?.role === 'admin_doctor' || user.value?.role === 'doctor')
 
 const { openEdit } = usePatientFormDialog()
 const { apiFetch } = useApi()
@@ -645,8 +648,17 @@ const openFullRecord = async (patient: PatientListItem) => {
 
 const openPatientForEdit = async (patient: PatientListItem) => {
   try {
-    const result = await apiFetch<{ success: boolean; data: PatientProfile }>(`/api/patients/${patient.id}/profile`)
-    if (result.success && result.data) openEdit(patient.id, result.data)
+    if (can('patients.clinical')) {
+      const result = await apiFetch<{ success: boolean; data: PatientProfile }>(`/api/patients/${patient.id}/profile`)
+      if (result.success && result.data) openEdit(patient.id, result.data)
+      else $toast.error(t('patients.fetchForEditError'))
+      return
+    }
+
+    // Demographics-only staff get the basic record, so no clinical payload is
+    // ever loaded into the editor.
+    const result = await apiFetch<{ success: boolean; data: Record<string, unknown> }>(`/api/patients/${patient.id}/basic`)
+    if (result.success && result.data) openEdit(patient.id, { basicInfo: result.data })
     else $toast.error(t('patients.fetchForEditError'))
   } catch {
     $toast.error(t('patients.serverError'))

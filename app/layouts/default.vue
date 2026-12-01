@@ -478,6 +478,7 @@ const roleLabel = computed(() => {
     lab: t('users.roles.lab'),
     patient: t('users.roles.patient'),
     clinic_staff: t('users.roles.clinic_staff'),
+    receptionist: t('users.roles.receptionist'),
   }
   const currentRole = user.value?.role
   return currentRole ? roles[currentRole] || t('layout.systemUser') : t('layout.systemUser')
@@ -504,9 +505,9 @@ const ALL_MENUS = computed(() => [
   { title: t('clinicalTools.title'), to: '/clinical-tools', icon: Calculator, roles: ['admin_doctor', 'doctor'], group: 'clinical' },
   { title: t('screening.title'), to: '/screening', icon: ShieldCheck, roles: ['admin_doctor', 'doctor'], group: 'clinical' },
   { title: t('labResults.title'), to: '/lab-results', icon: DocumentText, roles: ['admin_doctor', 'doctor', 'lab'], group: 'clinical' },
-  { title: t('documentIntelligence.title'), to: '/document-intelligence', icon: Microscope, roles: ['admin_doctor', 'doctor'], group: 'clinical' },
+  { title: t('documentIntelligence.title'), to: '/document-intelligence', icon: Microscope, roles: ['admin_doctor', 'doctor'], permission: 'documentIntelligence.view', group: 'clinical' },
   { title: t('prescriptions.title'), to: '/prescriptions', icon: MedicalKit, roles: ['admin_doctor', 'doctor', 'pharmacy'], group: 'clinical' },
-  { title: t('patients.title'), to: '/patients', icon: UsersGroup, roles: ['admin_doctor', 'doctor'], group: 'patients' },
+  { title: t('patients.title'), to: '/patients', icon: UsersGroup, roles: ['admin_doctor', 'doctor'], permission: 'patients.view', group: 'patients' },
   { title: t('leads.title'), to: '/leads', icon: Activity, roles: ['admin_doctor', 'doctor'], group: 'patients' },
   { title: t('leadSources.title'), to: '/lead-sources', icon: FolderHeart, roles: ['admin_doctor'], group: 'patients' },
   { title: t('messaging.title'), to: '/messaging', icon: ChatDots, roles: ['admin_doctor', 'doctor', 'lab', 'pharmacy'], group: 'communication' },
@@ -515,7 +516,7 @@ const ALL_MENUS = computed(() => [
   { title: t('users.title'), to: '/users', icon: Users, roles: ['admin_doctor'], group: 'management' },
   { title: t('staff.title'), to: '/staff', icon: UsersGroup, roles: ['admin_doctor'], group: 'management' },
   { title: t('attendance.title'), to: '/attendance', icon: Card, roles: ['admin_doctor', 'doctor'], group: 'management' },
-  { title: t('schedule.title'), to: '/schedule', icon: ClipboardCheck, roles: ['admin_doctor', 'doctor', 'lab', 'pharmacy', 'clinic_staff'], group: 'management' },
+  { title: t('schedule.title'), to: '/schedule', icon: ClipboardCheck, roles: ['admin_doctor', 'doctor', 'lab', 'pharmacy', 'clinic_staff'], permission: 'tasks.view', group: 'management' },
   { title: t('adminSchedule.title'), to: '/admin/schedule', icon: Clock, roles: ['admin_doctor'], group: 'management' },
   { title: t('adminSettings.title'), to: '/admin/settings', icon: Settings, roles: ['admin_doctor'], group: 'management' },
   { title: t('auditLogs.title'), to: '/admin/audit', icon: AddClipboard, roles: ['admin_doctor'], group: 'management' },
@@ -528,14 +529,19 @@ const ALL_MENUS = computed(() => [
   { title: t('inventory.title'), to: '/inventory', icon: Box, roles: ['admin_doctor', 'pharmacy'], group: 'finance' },
   { title: t('accounting.title'), to: '/accounting', icon: MoneyBag, roles: ['admin_doctor'], group: 'finance' },
   { title: t('consumables.title'), to: '/consumables', icon: Basket, roles: ['admin_doctor', 'doctor'], group: 'finance' },
-  { title: t('dailyReports.title'), to: '/daily-reports', icon: FileText, roles: ['admin_doctor', 'doctor'], group: 'finance' },
+  { title: t('dailyReports.title'), to: '/daily-reports', icon: FileText, roles: ['admin_doctor', 'doctor'], permission: 'dailyReports.view', group: 'finance' },
 ])
 
-const hasAccess = (itemRoles: string[]) => {
-  if (itemRoles.includes('all')) return true
+const { can } = usePermissions()
+
+const hasAccess = (item: { roles: string[]; permission?: string }) => {
+  // A permission-aware entry (e.g. Patients) follows the effective access list;
+  // everything else keeps its existing role rule.
+  if (item.permission) return can(item.permission)
+  if (item.roles.includes('all')) return true
   const currentUserRole = user.value?.role
   if (!currentUserRole) return false
-  return itemRoles.includes(currentUserRole)
+  return item.roles.includes(currentUserRole)
 }
 
 const GROUP_DEFS = [
@@ -552,7 +558,7 @@ const visibleGroups = computed(() =>
     .map((group) => ({
       ...group,
       label: t(group.labelKey),
-      items: ALL_MENUS.value.filter((item) => item.group === group.key && hasAccess(item.roles)),
+      items: ALL_MENUS.value.filter((item) => item.group === group.key && hasAccess(item)),
     }))
     .filter((group) => group.items.length > 0)
 )

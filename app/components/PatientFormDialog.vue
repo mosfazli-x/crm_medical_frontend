@@ -165,6 +165,9 @@ const { toPersianNum, isRtl } = useLang()
 const { emit } = useEventBus()
 const { $toast } = useNuxtApp()
 const { apiFetch } = useApi()
+const { can } = usePermissions()
+const canClinical = computed(() => can('patients.clinical'))
+const canAttachments = computed(() => can('patients.attachments'))
 
 const {
   isOpen,
@@ -342,16 +345,34 @@ function onFollowUpSaved(visit: ProfileVisit, savedPatientId: string) {
 }
 const activeTab = ref<TabValue>('basic')
 
-const tabs = computed<{ value: TabValue; label: string; icon: string }[]>(() => [
-  { value: 'basic', label: t('patientForm.tabs.basic'), icon: 'mdi-account-outline' },
-  { value: 'medical', label: t('patientForm.tabs.medical'), icon: 'mdi-heart-pulse' },
-  { value: 'pregnancy', label: t('patientForm.tabs.pregnancy'), icon: 'mdi-human-pregnant' },
-  { value: 'vaccination', label: t('patientForm.tabs.vaccination'), icon: 'mdi-needle' },
-  { value: 'attachments', label: t('patientForm.tabs.attachments'), icon: 'mdi-paperclip' },
-  ...(mode.value === 'edit'
-    ? [{ value: 'followups' as const, label: t('patientForm.tabs.followups'), icon: 'mdi-calendar-sync' }]
-    : []),
-])
+const tabs = computed<{ value: TabValue; label: string; icon: string }[]>(() => {
+  const items: { value: TabValue; label: string; icon: string }[] = [
+    { value: 'basic', label: t('patientForm.tabs.basic'), icon: 'mdi-account-outline' },
+  ]
+
+  if (canClinical.value) {
+    items.push(
+      { value: 'medical', label: t('patientForm.tabs.medical'), icon: 'mdi-heart-pulse' },
+      { value: 'pregnancy', label: t('patientForm.tabs.pregnancy'), icon: 'mdi-human-pregnant' },
+      { value: 'vaccination', label: t('patientForm.tabs.vaccination'), icon: 'mdi-needle' },
+    )
+  }
+
+  if (canAttachments.value) {
+    items.push({ value: 'attachments', label: t('patientForm.tabs.attachments'), icon: 'mdi-paperclip' })
+  }
+
+  if (canClinical.value && mode.value === 'edit') {
+    items.push({ value: 'followups', label: t('patientForm.tabs.followups'), icon: 'mdi-calendar-sync' })
+  }
+
+  return items
+})
+
+// If a role/permission change removes the active tab, fall back to basics.
+watch(tabs, (list) => {
+  if (!list.some((tab) => tab.value === activeTab.value)) activeTab.value = 'basic'
+})
 
 const tabIndex = computed(() => tabs.value.findIndex((tab) => tab.value === activeTab.value))
 
@@ -420,7 +441,7 @@ function buildPayload() {
   const withId = <T extends { id?: string }>(item: T, rest: Record<string, unknown>) =>
     isEdit && item.id ? { id: item.id, ...rest } : rest
 
-  return {
+  const payload: Record<string, unknown> = {
     first_name: form.first_name || '',
     last_name: form.last_name || '',
     national_id: form.national_id || '',
@@ -433,12 +454,18 @@ function buildPayload() {
     phone: form.phone || '',
     address: form.address || null,
     marital_status: form.marital_status || null,
-    diseases: form.diseases.map((d) => withId(d, { name: d.name, diagnosed_at: d.diagnosed_at || null })),
-    medications: form.medications.map((m) => withId(m, { name: m.name, dosage: m.dosage || null })),
-    allergies: form.allergies.map((a) =>
+  }
+
+  // Staff without clinical access may register/maintain demographics, but must
+  // never overwrite existing medical history with the blank fields of the
+  // hidden tabs. The API only updates arrays that are actually present.
+  if (canClinical.value) {
+    payload.diseases = form.diseases.map((d) => withId(d, { name: d.name, diagnosed_at: d.diagnosed_at || null }))
+    payload.medications = form.medications.map((m) => withId(m, { name: m.name, dosage: m.dosage || null }))
+    payload.allergies = form.allergies.map((a) =>
       withId(a, { substance: a.substance, severity: a.severity || t('patientForm.severity.moderate') }),
-    ),
-    pregnancies: pregnancyRecords.value.map((p) => ({
+    )
+    payload.pregnancies = pregnancyRecords.value.map((p) => ({
       ...(isEdit && p.id ? { id: p.id } : {}),
       gravida_index: p.gravida_index ?? null,
       status: p.status || 'completed',
@@ -454,8 +481,8 @@ function buildPayload() {
       prenatal_screenings: p.prenatal_screenings || {},
       newborns_details: p.newborns_details || [],
       notes: p.notes || null,
-    })),
-    vaccinations: vaccinationRecords.value.map((v) => ({
+    }))
+    payload.vaccinations = vaccinationRecords.value.map((v) => ({
       ...(isEdit && v.id ? { id: v.id } : {}),
       vaccine_name: v.vaccine_name || '',
       dose_number: v.dose_number || null,
@@ -467,8 +494,10 @@ function buildPayload() {
       next_dose_date: v.next_dose_date || null,
       status: v.status || null,
       notes: v.notes || null,
-    })),
+    }))
   }
+
+  return payload
 }
 
 async function submitForm() {
@@ -504,24 +533,38 @@ async function submitForm() {
     $toast.success(successMsg)
     emit('patient:changed')
     close()
-  } catch (error: any) {
+  } catch (error) {
+    const err = error as {
+      statusCode?: number
+      status?: number
+      message?: string
+      response?: { status?: number; data?: Record<string, unknown> }
+      data?: Record<string, unknown>
+    }
+
     // استخراج وضعیت و داده خطا از fetch یا axios
-    const status = error?.statusCode || error?.response?.status || error?.status
-    const errorData = error?.data || error?.response?.data || {}
+    const status = err.statusCode || err.response?.status || err.status
+    const errorData = (err.data || err.response?.data || {}) as Record<string, unknown>
+    const nested = (errorData.data ?? {}) as Record<string, unknown>
 
     // استخراج شناسه بیمار موجود بر اساس نام‌گذاری‌های رایج بک‌اند
     const foundPatientId =
       errorData.patientId ||
       errorData.patient_id ||
       errorData.id ||
-      errorData.data?.id ||
-      errorData.data?.patientId
+      nested.id ||
+      nested.patientId
 
     if (status === 409 && foundPatientId) {
       existingPatientId.value = String(foundPatientId)
       showExistingPatientDialog.value = true
     } else {
-      $toast.error(errorData?.error || errorData?.message || error?.message || t('patientForm.submitError'))
+      $toast.error(
+        (errorData.error as string) ||
+          (errorData.message as string) ||
+          err.message ||
+          t('patientForm.submitError'),
+      )
     }
     console.error('Submit Error:', error)
   } finally {

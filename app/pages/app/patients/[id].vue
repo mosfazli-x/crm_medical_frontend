@@ -329,6 +329,8 @@ const id = computed(() => String(route.params.id))
 const { apiFetch } = useApi()
 const { pn, toPersianNum } = useLang()
 const { $toast } = useNuxtApp()
+const { can } = usePermissions()
+const canViewClinical = computed(() => can('patients.clinical'))
 
 const profile = ref<PatientFullProfile | null>(null)
 const loading = ref(true)
@@ -337,6 +339,12 @@ const error = ref(false)
 const jDate = (value?: string | null) => (value ? moment(value).format('jD jMMMM jYYYY') : '—')
 
 async function load() {
+  if (!canViewClinical.value) {
+    loading.value = false
+    await navigateTo('/app/patients')
+    return
+  }
+
   loading.value = true
   error.value = false
   try {

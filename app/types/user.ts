@@ -1,4 +1,4 @@
-export type UserRole = 'admin_doctor' | 'doctor' | 'lab' | 'pharmacy' | 'patient' | 'clinic_staff'
+export type UserRole = 'admin_doctor' | 'doctor' | 'lab' | 'pharmacy' | 'patient' | 'clinic_staff' | 'receptionist'
 export type UserStatus = 'pending' | 'approved' | 'rejected'
 
 export interface User {
@@ -12,5 +12,9 @@ export interface User {
   smsEnabled: boolean
   telegramEnabled: boolean
   showActiveBookings?: boolean
+  /** Effective permissions returned by the API (role preset + overrides). */
+  permissions?: string[]
+  /** Explicit clinic-manager overrides keyed by permission. */
+  permissionOverrides?: Record<string, boolean>
   createdAt?: string
 }
