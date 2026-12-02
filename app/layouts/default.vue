@@ -1,248 +1,568 @@
 ﻿<template>
   <v-locale-provider :rtl="locale === 'fa'">
-    <v-app v-if="!isLoading" class="!bg-[#f0f2f5] dark:!bg-[#0f1117] transition-colors duration-300 relative">
-      <transition name="fade">
-        <v-progress-linear v-if="apiLoading" indeterminate color="#40E0D0" height="2"
-          class="!fixed !top-0 !left-0 !right-0 !z-[9999] !m-0" />
-      </transition>
-
-      <!-- Ambient gradient orbs behind the glass surfaces -->
-      <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        <span class="dash-orb dash-orb-a" />
-        <span class="dash-orb dash-orb-b" />
-        <span class="dash-orb dash-orb-c" />
+    <v-app class="app-vuetify">
+      <!-- Boot: the shell and page mount client-side so the auth store can
+           restore the signed-in user before anything is painted. -->
+      <div
+        v-if="!booted"
+        class="app-boot"
+        role="status"
+        :aria-label="t('common.loading')"
+      >
+        <span class="app-boot__icon">
+          <img
+            src="../assets/images/logo.svg"
+            alt=""
+            class="app-boot__logo"
+          >
+        </span>
+        <span class="app-boot__bar" aria-hidden="true"><span /></span>
       </div>
 
-      <!-- ── Header ─────────────────────────────────────────── -->
-      <header ref="headerEl" class="crm-header">
-        <div class="crm-header__inner" :class="{ 'is-scrolled': scrolled }">
-          <!-- Mobile / tablet hamburger -->
-          <div class="flex gap-1">
-            <button class="crm-nav-toggle" :class="{ 'is-open': menuOpen }" aria-label="Toggle menu"
-              :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
-              <span class="crm-nav-toggle__line crm-nav-toggle__line--top" />
-              <span class="crm-nav-toggle__line crm-nav-toggle__line--mid" />
-              <span class="crm-nav-toggle__line crm-nav-toggle__line--bot" />
-            </button>
-
-            <!-- Brand -->
-            <router-link to="/dashboard" class="crm-brand">
-              <img src="../assets/images/logo.svg" alt="" class="crm-brand__logo">
-              <div class="crm-brand__text">
-                <h2 class="crm-brand__name">{{ t('layout.clinicName') }}</h2>
-                <span class="crm-brand__sub">{{ t('layout.managementPanel') }}</span>
-              </div>
-            </router-link>
-          </div>
-
-          <!-- Navigation groups with hover dropdowns -->
-          <nav class="crm-nav" :aria-label="t('layout.managementPanel')" @mouseenter="onNavEnter"
-            @mouseleave="onNavLeave">
-            <div v-for="group in visibleGroups" :key="group.key" class="crm-nav__group"
-              @mouseenter="setHoverGroup(group.key)">
-              <button class="crm-nav__trigger"
-                :class="{ 'crm-nav__trigger--active': activeGroupKey === group.key || activeMenu === group.key }"
-                :aria-expanded="activeMenu === group.key" @click="toggleGroupMenu(group.key)">
-                <!-- <component :is="group.icon" class="crm-nav__trigger-icon" /> -->
-                <span>{{ group.label }}</span>
-                <!-- <svg class="crm-nav__chevron" viewBox="0 0 20 20" fill="currentColor"
-                  :class="{ 'is-rotated': activeMenu === group.key }">
-                  <path fill-rule="evenodd"
-                    d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                    clip-rule="evenodd" />
-                </svg> -->
-              </button>
-
-              <transition name="dropdown">
-                <div v-if="activeMenu === group.key" class="crm-nav__dropdown" @mouseenter="setHoverGroup(group.key)"
-                  @mouseleave="setHoverGroup(null)">
-                  <div class="crm-nav__dropdown-head">
-                    <component :is="group.icon" class="w-4 h-4 opacity-50" />
-                    <span>{{ group.label }}</span>
-                  </div>
-                  <router-link v-for="item in group.items" :key="item.to" :to="item.to" class="crm-nav__item"
-                    :class="{ 'crm-nav__item--active': isActive(item.to) }"
-                    @click="hoveredGroup = null; lockedGroup = null; clearHoverCloseTimer()">
-                    <span class="crm-nav__item-icon">
-                      <component :is="item.icon" class="w-[18px] h-[18px]" />
-                    </span>
-                    <span class="flex-1 truncate">{{ item.title }}</span>
-                    <!-- <svg v-if="isActive(item.to)" class="w-3.5 h-3.5 flex-shrink-0 opacity-60" viewBox="0 0 20 20"
-                      fill="currentColor">
-                      <path fill-rule="evenodd"
-                        d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
-                        clip-rule="evenodd" />
-                    </svg> -->
-                  </router-link>
-                </div>
-              </transition>
-            </div>
-          </nav>
-
-          <!-- Search -->
-          <!-- <div class="crm-header__center">
-            <div class="crm-search">
-              <button
-                class="crm-search__btn"
-                aria-label="Search"
-                @click="searchOpen = true"
-              >
-                <Magnify class="w-4 h-4" />
-                <kbd class="crm-search__kbd">/</kbd>
-              </button>
-            </div>
-          </div> -->
-
-          <!-- Actions -->
-          <div class="crm-actions">
-
-            <button class="crm-user-chip">
-              <span class="crm-user-chip__avatar">{{ userInitial }}</span>
-              <span class="crm-user-chip__meta">
-                <span class="crm-user-chip__name">{{ userName }}</span>
-                <span class="crm-user-chip__role">{{ roleLabel }}</span>
-              </span>
-            </button>
-
-            <button class="crm-icon-btn crm-icon-btn--theme" :aria-label="isDark ? 'Light mode' : 'Dark mode'"
-              @click="toggleTheme">
-              <Sun v-if="isDark" class="w-[20px] h-[20px]" />
-              <Moon v-else class="w-[20px] h-[20px]" />
-            </button>
-
-            <div class="crm-lang" @mouseenter="langHover = true" @mouseleave="langHover = false">
-              <button class="crm-icon-btn" :aria-label="'Switch language'" @click="toggleLang">
-                <Language class="w-[20px] h-[20px]" />
-              </button>
-              <transition name="dropdown">
-                <div v-if="langOpen" class="crm-lang__dropdown" @mouseenter="langHover = true"
-                  @mouseleave="langHover = false">
-                  <button v-for="lang in languages" :key="lang.code" class="crm-lang__option"
-                    :class="{ 'crm-lang__option--active': locale === lang.code }" @click="switchLanguage(lang.code)">
-                    <span class="text-sm">{{ lang.flag }}</span>
-                    <span>{{ lang.label }}</span>
-                  </button>
-                </div>
-              </transition>
-            </div>
-
-            <button class="crm-icon-btn">
-              <Bell class="w-[20px] h-[20px] fill-inherit" />
-              <span v-if="unreadNotifications > 0" class="crm-notice-dot" />
-            </button>
-
-            <div class="crm-divider" />
-
-            <button class="crm-icon-btn crm-icon-btn--logout" :aria-label="t('layout.logout')" @click="logout()">
-              <TurnOffIcon class="w-[20px] h-[20px]" />
-            </button>
-          </div>
-        </div>
-
-        <!-- Search modal -->
-        <transition name="fade">
-          <div v-if="searchOpen" class="crm-search-modal" @click.self="searchOpen = false">
-            <div class="crm-search-modal__box">
-              <Magnify class="w-5 h-5 text-slate-400 flex-shrink-0" />
-              <input ref="searchInput" type="text" :placeholder="t('common.search')"
-                class="flex-1 bg-transparent outline-none text-sm text-slate-700 dark:text-slate-200">
-              <button class="text-xs text-slate-400 hover:text-slate-600" @click="searchOpen = false">
-                ESC
-              </button>
-            </div>
-          </div>
+      <template v-else>
+        <transition name="app-fade">
+          <v-progress-linear
+            v-if="apiLoading"
+            indeterminate
+            color="#007aff"
+            height="2"
+            class="app-progress"
+          />
         </transition>
-      </header>
 
-      <!-- ── Side navigation (mobile / tablet) ───────────────── -->
-      <v-navigation-drawer v-model="menuOpen" temporary location="start" width="480" class="crm-drawer">
-        <div class="crm-drawer__head">
-          <router-link to="/dashboard" class="crm-drawer__brand" @click="menuOpen = false">
-            <img src="../assets/images/logo.svg" alt="" class="crm-drawer__logo">
-            <div class="crm-drawer__brand-text">
-              <h2>{{ t('layout.clinicName') }}</h2>
-              <span>{{ t('layout.managementPanel') }}</span>
-            </div>
-          </router-link>
-          <button class="crm-drawer__close" aria-label="Close menu" @click="menuOpen = false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
+        <div
+          class="app"
+          :class="{ 'is-rail': collapsed }"
+          :style="shellStyle"
+        >
+          <a class="app-skip" href="#app-main">
+            {{ t('layout.skipToContent') }}
+          </a>
 
-        <nav class="crm-drawer__nav" :aria-label="t('layout.managementPanel')">
-          <div v-for="group in visibleGroups" :key="group.key" class="crm-drawer__group"
-            :class="{ 'crm-drawer__group--open': isDrawerGroupOpen(group.key) }">
-            <button class="crm-drawer__group-trigger"
-              :class="{ 'crm-drawer__group-trigger--active': activeGroupKey === group.key }"
-              :aria-expanded="isDrawerGroupOpen(group.key)" @click="toggleDrawerGroup(group.key)">
-              <span class="crm-drawer__group-icon">
-                <component :is="group.icon" class="w-[18px] h-[18px]" />
-              </span>
-              <span class="flex-1 truncate text-start">{{ group.label }}</span>
-              <svg class="crm-drawer__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
+          <div
+            class="app-scrim"
+            :class="{ 'is-open': navOpen }"
+            aria-hidden="true"
+            @click="closeNav()"
+          />
 
-            <div class="crm-drawer__group-body" :aria-hidden="!isDrawerGroupOpen(group.key)">
-              <div class="crm-drawer__group-body-inner">
-                <router-link v-for="item in group.items" :key="item.to" :to="item.to" class="crm-drawer__item"
-                  :class="{ 'crm-drawer__item--active': isActive(item.to) }" @click="menuOpen = false">
-                  <span class="crm-drawer__item-icon">
-                    <component :is="item.icon" class="w-[16px] h-[16px]" />
+          <!-- ─── Sidebar ───────────────────────────────────── -->
+          <aside
+            id="app-sidebar"
+            class="app-sidebar"
+            :class="{ 'is-open': navOpen }"
+            :aria-label="t('layout.managementPanel')"
+            :inert="searchOpen || undefined"
+          >
+            <header class="app-sidebar__head">
+              <NuxtLink
+                to="/dashboard"
+                class="app-brand"
+                @click="onNavigate"
+              >
+                <span class="app-brand__mark">
+                  <img
+                    src="../assets/images/logo.svg"
+                    alt=""
+                    class="app-brand__logo"
+                  >
+                </span>
+                <span class="app-brand__text">
+                  <span class="app-brand__name">{{ t('layout.clinicName') }}</span>
+                  <span class="app-brand__sub">{{ t('layout.managementPanel') }}</span>
+                </span>
+              </NuxtLink>
+
+              <div class="app-sidebar__actions">
+                <button
+                  ref="navCloseRef"
+                  type="button"
+                  class="app-sidebar__close"
+                  :aria-label="t('layout.closeMenu')"
+                  @click="closeNav()"
+                >
+                  <X class="app-close-icon" />
+                </button>
+
+                <button
+                  type="button"
+                  class="app-sidebar__collapse"
+                  :aria-expanded="!collapsed"
+                  :aria-label="collapsed ? t('layout.expandMenu') : t('layout.collapseMenu')"
+                  :title="collapsed ? t('layout.expandMenu') : t('layout.collapseMenu')"
+                  @click="collapsed = !collapsed"
+                >
+                  <v-icon size="15">
+                    {{ collapseIcon }}
+                  </v-icon>
+                </button>
+              </div>
+            </header>
+
+            <nav
+              ref="navScrollRef"
+              class="app-nav"
+              :aria-label="t('layout.managementPanel')"
+            >
+              <section
+                v-for="group in visibleGroups"
+                :key="group.key"
+                class="app-nav__group"
+                :data-group="group.key"
+              >
+                <p class="app-nav__group-label">{{ group.label }}</p>
+
+                <div class="app-nav__list">
+                  <NuxtLink
+                    v-for="item in group.items"
+                    :key="item.to"
+                    :to="item.to"
+                    class="app-nav__item"
+                    :class="{ 'is-active': isActive(item.to) }"
+                    :aria-current="isActive(item.to) ? 'page' : undefined"
+                    @click="onNavigate"
+                  >
+                    <span class="app-nav__icon">
+                      <component :is="item.icon" />
+                    </span>
+                    <span class="app-nav__text">{{ item.title }}</span>
+                  </NuxtLink>
+                </div>
+
+                <button
+                  type="button"
+                  class="app-nav__rail"
+                  :class="{ 'is-current': group.key === activeGroupKey }"
+                  :aria-label="group.label"
+                  :title="group.label"
+                  @click="handleRailGroup(group.key)"
+                >
+                  <component
+                    :is="group.icon"
+                    class="app-nav__rail-icon"
+                  />
+                </button>
+              </section>
+            </nav>
+
+            <footer class="app-sidebar__foot">
+              <NuxtLink
+                to="/my-profile"
+                class="app-user"
+                :title="userName"
+                @click="onNavigate"
+              >
+                <span class="app-avatar app-avatar--sm">{{ userInitial }}</span>
+                <span class="app-user__text">
+                  <span class="app-user__name">{{ userName }}</span>
+                  <span class="app-user__role">{{ roleLabel }}</span>
+                </span>
+              </NuxtLink>
+
+              <button
+                type="button"
+                class="app-user__logout"
+                :aria-label="t('layout.logout')"
+                :title="t('layout.logout')"
+                @click="onLogout"
+              >
+                <TurnOffIcon />
+              </button>
+            </footer>
+          </aside>
+
+          <!-- ─── Main ──────────────────────────────────────── -->
+          <div
+            class="app-main"
+            :inert="navOpen || searchOpen || undefined"
+          >
+            <div class="app-toolbar-slot">
+              <header
+                class="app-toolbar"
+                :class="{ 'is-scrolled': scrolled }"
+              >
+                <div class="app-toolbar__start">
+                  <button
+                    ref="menuButtonRef"
+                    type="button"
+                    class="app-iconbtn app-toolbar__menu"
+                    :aria-label="t('layout.openMenu')"
+                    :aria-expanded="navOpen"
+                    aria-controls="app-sidebar"
+                    @click="openNav"
+                  >
+                    <v-icon size="18">
+                      mdi-menu
+                    </v-icon>
+                  </button>
+
+                  <span
+                    v-if="activeGroup"
+                    class="app-toolbar__group-icon"
+                  >
+                    <component :is="activeGroup.icon" />
                   </span>
-                  <span class="flex-1 truncate">{{ item.title }}</span>
-                </router-link>
+
+                  <span class="app-toolbar__title">
+                    <span
+                      v-if="activeGroup"
+                      class="app-toolbar__eyebrow"
+                    >{{ activeGroup.label }}</span>
+                    <span class="app-toolbar__page">{{ activeItem?.title || t('layout.managementPanel') }}</span>
+                  </span>
+                </div>
+
+                <div class="app-toolbar__end">
+                  <button
+                    type="button"
+                    class="app-searchfield"
+                    :aria-label="t('common.search')"
+                    aria-haspopup="dialog"
+                    aria-keyshortcuts="Meta+K Control+K"
+                    @click="openSearch"
+                  >
+                    <Magnify class="app-searchfield__icon" />
+                    <span class="app-searchfield__label">{{ t('layout.searchPlaceholder') }}</span>
+                    <kbd class="app-searchfield__kbd">{{ shortcutLabel }}</kbd>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="app-iconbtn app-toolbar__search-mobile"
+                    :aria-label="t('common.search')"
+                    aria-haspopup="dialog"
+                    @click="openSearch"
+                  >
+                    <Magnify />
+                  </button>
+
+                  <button
+                    type="button"
+                    class="app-iconbtn"
+                    :aria-label="isDark ? t('layout.themeLight') : t('layout.themeDark')"
+                    :title="isDark ? t('layout.themeLight') : t('layout.themeDark')"
+                    @click="toggleTheme"
+                  >
+                    <Sun v-if="isDark" />
+                    <Moon v-else />
+                  </button>
+
+                  <div
+                    class="app-pop"
+                    data-shell-popover
+                  >
+                    <button
+                      type="button"
+                      class="app-iconbtn"
+                      :aria-label="t('layout.language')"
+                      :title="t('layout.language')"
+                      aria-haspopup="menu"
+                      :aria-expanded="openPopover === 'lang'"
+                      @click="togglePopover('lang')"
+                    >
+                      <Language />
+                    </button>
+
+                    <transition name="app-pop">
+                      <div
+                        v-if="openPopover === 'lang'"
+                        class="app-popover app-popover--lang"
+                        role="menu"
+                        :aria-label="t('layout.language')"
+                      >
+                        <p class="app-popover__label">
+                          {{ t('layout.language') }}
+                        </p>
+                        <button
+                          v-for="lang in languages"
+                          :key="lang.code"
+                          type="button"
+                          class="app-popover__item"
+                          :class="{ 'app-popover__item--active': locale === lang.code }"
+                          role="menuitemradio"
+                          :aria-checked="locale === lang.code"
+                          @click="switchLanguage(lang.code)"
+                        >
+                          <span class="app-lang__flag">{{ lang.flag }}</span>
+                          <span class="app-popover__text">{{ lang.label }}</span>
+                          <v-icon
+                            v-if="locale === lang.code"
+                            size="14"
+                            class="app-popover__check"
+                          >
+                            mdi-check
+                          </v-icon>
+                        </button>
+                      </div>
+                    </transition>
+                  </div>
+
+                  <div
+                    class="app-pop app-toolbar__notifications"
+                    data-shell-popover
+                  >
+                    <button
+                      type="button"
+                      class="app-iconbtn"
+                      :aria-label="t('layout.notifications')"
+                      :title="t('layout.notifications')"
+                      aria-haspopup="dialog"
+                      :aria-expanded="openPopover === 'notifications'"
+                      @click="togglePopover('notifications')"
+                    >
+                      <Bell />
+                    </button>
+
+                    <transition name="app-pop">
+                      <div
+                        v-if="openPopover === 'notifications'"
+                        class="app-popover app-popover--notifications"
+                        role="dialog"
+                        :aria-label="t('layout.notifications')"
+                      >
+                        <div class="app-popover__header">
+                          {{ t('layout.notifications') }}
+                        </div>
+                        <div class="app-empty">
+                          <span class="app-empty__icon">
+                            <Bell />
+                          </span>
+                          <p class="app-empty__title">
+                            {{ t('layout.notificationsEmpty') }}
+                          </p>
+                          <p class="app-empty__desc">
+                            {{ t('layout.notificationsEmptyDesc') }}
+                          </p>
+                          <NuxtLink
+                            v-if="messagesPath"
+                            :to="messagesPath"
+                            class="app-empty__link"
+                            @click="closePopovers"
+                          >
+                            {{ t('layout.viewMessages') }}
+                          </NuxtLink>
+                        </div>
+                      </div>
+                    </transition>
+                  </div>
+
+                  <div
+                    class="app-pop"
+                    data-shell-popover
+                  >
+                    <button
+                      type="button"
+                      class="app-account"
+                      :aria-label="t('layout.account')"
+                      aria-haspopup="menu"
+                      :aria-expanded="openPopover === 'account'"
+                      @click="togglePopover('account')"
+                    >
+                      {{ userInitial }}
+                    </button>
+
+                    <transition name="app-pop">
+                      <div
+                        v-if="openPopover === 'account'"
+                        class="app-popover app-popover--account"
+                        role="menu"
+                        :aria-label="t('layout.account')"
+                      >
+                        <div class="app-popover__identity">
+                          <span class="app-avatar app-avatar--md">{{ userInitial }}</span>
+                          <span class="app-popover__identity-copy">
+                            <span class="app-popover__identity-name">{{ userName }}</span>
+                            <span class="app-popover__identity-sub">{{ accountContact }}</span>
+                          </span>
+                        </div>
+
+                        <NuxtLink
+                          to="/my-profile"
+                          class="app-popover__item"
+                          role="menuitem"
+                          @click="closePopovers"
+                        >
+                          <span class="app-popover__icon">
+                            <Profile />
+                          </span>
+                          <span class="app-popover__text">{{ t('myProfile.title') }}</span>
+                        </NuxtLink>
+
+                        <NuxtLink
+                          v-if="isAdmin"
+                          to="/admin/settings"
+                          class="app-popover__item"
+                          role="menuitem"
+                          @click="closePopovers"
+                        >
+                          <span class="app-popover__icon">
+                            <Settings />
+                          </span>
+                          <span class="app-popover__text">{{ t('adminSettings.title') }}</span>
+                        </NuxtLink>
+
+                        <button
+                          type="button"
+                          class="app-popover__item"
+                          role="menuitem"
+                          @click="startTour"
+                        >
+                          <span class="app-popover__icon">
+                            <Welcome />
+                          </span>
+                          <span class="app-popover__text">{{ t('layout.productTour') }}</span>
+                        </button>
+
+                        <div class="app-popover__sep" />
+
+                        <button
+                          type="button"
+                          class="app-popover__item app-popover__item--danger"
+                          role="menuitem"
+                          @click="onLogout"
+                        >
+                          <span class="app-popover__icon">
+                            <TurnOffIcon />
+                          </span>
+                          <span class="app-popover__text">{{ t('layout.logout') }}</span>
+                        </button>
+                      </div>
+                    </transition>
+                  </div>
+                </div>
+              </header>
+            </div>
+
+            <main
+              id="app-main"
+              class="app-content"
+              tabindex="-1"
+            >
+              <div class="app-content__inner">
+                <slot />
+              </div>
+            </main>
+          </div>
+
+          <!-- ─── Spotlight search ──────────────────────────── -->
+          <transition name="app-fade">
+            <div
+              v-if="searchOpen"
+              class="app-spotlight"
+              @click.self="closeSearch"
+            >
+              <div
+                class="app-spotlight__panel"
+                role="dialog"
+                aria-modal="true"
+                :aria-label="t('common.search')"
+              >
+                <div class="app-spotlight__field">
+                  <Magnify class="app-spotlight__icon" />
+                  <input
+                    ref="searchInput"
+                    v-model="searchQuery"
+                    type="text"
+                    :placeholder="t('layout.searchPlaceholder')"
+                    :aria-label="t('common.search')"
+                    aria-controls="app-spotlight-results"
+                    :aria-activedescendant="searchResults.length ? `app-spotlight-option-${searchIndex}` : undefined"
+                    autocomplete="off"
+                    spellcheck="false"
+                    @keydown.down.prevent="moveSearch(1)"
+                    @keydown.up.prevent="moveSearch(-1)"
+                    @keydown.enter.prevent="selectSearch"
+                    @keydown.esc.prevent="closeSearch"
+                  >
+                  <kbd class="app-spotlight__esc">ESC</kbd>
+                </div>
+
+                <div
+                  id="app-spotlight-results"
+                  ref="resultsRef"
+                  class="app-spotlight__results"
+                  role="listbox"
+                >
+                  <template v-if="searchResults.length">
+                    <p
+                      class="app-spotlight__hint"
+                      role="presentation"
+                    >
+                      {{ t('layout.searchResults') }}
+                    </p>
+                    <button
+                      v-for="(result, index) in searchResults"
+                      :id="`app-spotlight-option-${index}`"
+                      :key="result.to"
+                      type="button"
+                      class="app-spotlight__item"
+                      :class="{ 'is-active': index === searchIndex }"
+                      role="option"
+                      :aria-selected="index === searchIndex"
+                      @mouseenter="searchIndex = index"
+                      @click="goTo(result.to)"
+                    >
+                      <span class="app-spotlight__item-icon">
+                        <component :is="result.icon" />
+                      </span>
+                      <span class="app-spotlight__item-copy">
+                        <span class="app-spotlight__item-title">{{ result.title }}</span>
+                        <span class="app-spotlight__item-group">{{ result.groupLabel }}</span>
+                      </span>
+                      <v-icon
+                        size="14"
+                        class="app-spotlight__item-arrow"
+                      >
+                        {{ isRtl ? 'mdi-arrow-left' : 'mdi-arrow-right' }}
+                      </v-icon>
+                    </button>
+                  </template>
+
+                  <div
+                    v-else
+                    class="app-spotlight__empty"
+                    role="presentation"
+                  >
+                    <span class="app-empty__icon">
+                      <Magnify />
+                    </span>
+                    <p class="app-empty__title">
+                      {{ t('layout.searchEmpty') }}
+                    </p>
+                    <p class="app-empty__desc">
+                      {{ t('layout.searchEmptyHint') }}
+                    </p>
+                  </div>
+                </div>
+
+                <footer class="app-spotlight__foot">``
+                  <span class="app-spotlight__hintkey">
+                    <kbd>↑</kbd><kbd>↓</kbd>
+                    {{ t('layout.searchNavigate') }}
+                  </span>
+                  <span class="app-spotlight__hintkey">
+                    <kbd>↵</kbd>
+                    {{ t('layout.searchOpen') }}
+                  </span>
+                  <span class="app-spotlight__hintkey">
+                    <kbd>esc</kbd>
+                    {{ t('layout.searchClose') }}
+                  </span>
+                </footer>
               </div>
             </div>
-          </div>
-        </nav>
-
-        <div class="crm-drawer__foot">
-          <div class="crm-drawer__user">
-            <span class="crm-drawer__avatar">{{ userInitial }}</span>
-            <div class="crm-drawer__user-meta">
-              <span class="crm-drawer__user-name">{{ userName }}</span>
-              <span class="crm-drawer__user-role">{{ roleLabel }}</span>
-            </div>
-          </div>
-
-          <div class="crm-drawer__actions">
-            <button class="crm-drawer__icon-btn" :aria-label="isDark ? 'Light mode' : 'Dark mode'" @click="toggleTheme">
-              <Sun v-if="isDark" class="w-[20px] h-[20px]" />
-              <Moon v-else class="w-[20px] h-[20px]" />
-            </button>
-            <button class="crm-drawer__icon-btn" aria-label="Switch language" @click="toggleLang">
-              <Language class="w-[20px] h-[20px]" />
-            </button>
-            <button class="crm-drawer__logout" :aria-label="t('layout.logout')" @click="logout()">
-              <TurnOffIcon class="w-4 h-4" />
-              <span>{{ t('layout.logout') }}</span>
-            </button>
-          </div>
+          </transition>
         </div>
-      </v-navigation-drawer>
-
-      <!-- ── Main content ───────────────────────────────────── -->
-      <v-main class="bg-transparent! min-h-screen">
-        <div class="max-w-[1520px] mx-auto">
-          <slot />
-        </div>
-      </v-main>
+      </template>
     </v-app>
 
-    <!-- FAQ Support Widget (outside v-app to avoid overflow:hidden clipping) -->
+    <!-- The support widget stays outside v-app so its fixed layers are never clipped. -->
     <SupportFaqWidget />
   </v-locale-provider>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import Calendar from '~/components/icons/Calendar.vue'
 import Clock from '~/components/icons/Clock.vue'
@@ -278,222 +598,80 @@ import Repeat from '~/components/icons/Repeat.vue'
 import MoneyBag from '~/components/icons/MoneyBag.vue'
 import Bill from '~/components/icons/Bill.vue'
 import Card from '~/components/icons/Card.vue'
+import Welcome from '~/components/icons/Welcome.vue'
+import X from '~/components/icons/X.vue'
+
+type ShellPopover = 'lang' | 'notifications' | 'account'
+
+interface ShellNavItem {
+  title: string
+  to: string
+  icon: object
+  roles: string[]
+  group: string
+  permission?: string
+}
 
 const route = useRoute()
+const router = useRouter()
 const { user, logout } = useAuth()
 const { apiLoading } = useApi()
 const { isDark, toggleTheme, initTheme } = useThemeMode()
 const { t, locale, setLocale } = useI18n()
-
+const { isRtl } = useLang()
+const { can } = usePermissions()
 const tutorial = useTutorial()
 
-const languages = [
+const languages = computed(() => [
   { code: 'fa' as const, label: t('layout.langFa'), flag: '🇮🇷' },
   { code: 'en' as const, label: t('layout.langEn'), flag: '🇬🇧' },
-]
+])
 
-const switchLanguage = async (code: 'fa' | 'en') => {
-  useCookie('i18n_lang', { sameSite: 'lax', maxAge: 60 * 60 * 24 * 365, path: '/' }).value = code
-  await setLocale(code)
-  if (typeof document !== 'undefined') {
-    document.documentElement.lang = code
-    document.documentElement.dir = code === 'fa' ? 'rtl' : 'ltr'
-  }
-}
+/* ─── Shell state ─────────────────────────────────────────────── */
+const collapsedCookie = useCookie<boolean>('shell_collapsed', {
+  sameSite: 'lax',
+  maxAge: 60 * 60 * 24 * 365,
+  path: '/',
+  default: () => false,
+})
 
-const isLoading = ref(true)
+const collapsed = ref(collapsedCookie.value === true)
+const navOpen = ref(false)
+const isDesktop = ref(false)
 const scrolled = ref(false)
-const hoveredGroup = ref<string | null>(null)
-const lockedGroup = ref<string | null>(null)
-const langHover = ref(false)
-const langLocked = ref(false)
+const booted = ref(false)
+const openPopover = ref<ShellPopover | null>(null)
+
 const searchOpen = ref(false)
-const unreadNotifications = ref(0)
+const searchQuery = ref('')
+const searchIndex = ref(0)
+const isMac = ref(false)
 
-const menuOpen = ref(false)
-const openDrawerGroups = ref<Record<string, boolean>>({})
-
-const isDrawerGroupOpen = (key: string) => !!openDrawerGroups.value[key]
-
-const toggleDrawerGroup = (key: string) => {
-  openDrawerGroups.value = {
-    ...openDrawerGroups.value,
-    [key]: !openDrawerGroups.value[key],
-  }
-}
-
-const headerEl = ref<HTMLElement | null>(null)
-let headerObserver: ResizeObserver | undefined
-
-const measureHeader = () => {
-  if (!headerEl.value) return
-  const h = headerEl.value.offsetHeight
-  document.documentElement.style.setProperty('--crm-header-h', `${h}px`)
-}
-
-const onDocClick = (e: MouseEvent) => {
-  const target = e.target as Node
-  if (target instanceof Node && !(target as Element).closest('.crm-nav, .crm-lang')) {
-    clearHoverCloseTimer()
-    hoveredGroup.value = null
-    lockedGroup.value = null
-    langHover.value = false
-    langLocked.value = false
-  }
-}
-
-const activeMenu = computed(() => hoveredGroup.value ?? lockedGroup.value)
-const langOpen = computed(() => langHover.value || langLocked.value)
-
-let hoverCloseTimer: ReturnType<typeof setTimeout> | undefined
-
-const clearHoverCloseTimer = () => {
-  if (hoverCloseTimer) {
-    clearTimeout(hoverCloseTimer)
-    hoverCloseTimer = undefined
-  }
-}
-
-const setHoverGroup = (key: string | null) => {
-  clearHoverCloseTimer()
-  if (key) {
-    hoveredGroup.value = key
-    return
-  }
-  hoverCloseTimer = setTimeout(() => {
-    hoveredGroup.value = null
-  }, 150)
-}
-
-const onNavEnter = () => {
-  clearHoverCloseTimer()
-}
-
-const onNavLeave = () => {
-  clearHoverCloseTimer()
-  hoverCloseTimer = setTimeout(() => {
-    hoveredGroup.value = null
-  }, 150)
-}
-
-const isActive = (path: string) => {
-  if (path === '/dashboard') return route.path === '/dashboard'
-  return route.path.startsWith(path)
-}
-
-const toggleGroupMenu = (key: string) => {
-  if (lockedGroup.value === key) {
-    lockedGroup.value = null
-  } else {
-    lockedGroup.value = key
-  }
-  hoveredGroup.value = null
-}
-
-const toggleLang = () => {
-  langLocked.value = !langLocked.value
-  langHover.value = false
-}
-
-onMounted(() => {
-  setTimeout(() => { isLoading.value = false }, 1400)
-  initTheme()
-  tutorial.fetchStatus()
-
-  const savedLocale = localStorage.getItem('locale')
-  if (savedLocale && (savedLocale === 'fa' || savedLocale === 'en')) {
-    setLocale(savedLocale)
-  }
-
-  window.addEventListener('scroll', onScroll)
-  window.addEventListener('keydown', onKeydown)
-  window.addEventListener('click', onDocClick)
-})
-
-watch(isLoading, async (val) => {
-  if (!val) {
-    await nextTick()
-    measureHeader()
-    headerObserver = new ResizeObserver(() => measureHeader())
-    if (headerEl.value) headerObserver.observe(headerEl.value)
-  }
-})
-
-const onScroll = () => {
-  scrolled.value = window.scrollY > 8
-}
-
-const onKeydown = (e: KeyboardEvent) => {
-  if (e.key === '/' && !searchOpen.value && !(e.target instanceof HTMLInputElement)) {
-    e.preventDefault()
-    searchOpen.value = true
-    setTimeout(() => searchInput.value?.focus(), 60)
-  }
-  if (e.key === 'Escape') {
-    searchOpen.value = false
-    menuOpen.value = false
-    clearHoverCloseTimer()
-    hoveredGroup.value = null
-    lockedGroup.value = null
-    langHover.value = false
-    langLocked.value = false
-  }
-}
-
+const menuButtonRef = ref<HTMLButtonElement | null>(null)
+const navCloseRef = ref<HTMLButtonElement | null>(null)
+const navScrollRef = ref<HTMLElement | null>(null)
 const searchInput = ref<HTMLInputElement | null>(null)
+const resultsRef = ref<HTMLElement | null>(null)
 
-watch(() => route.path, () => {
-  menuOpen.value = false
-  clearHoverCloseTimer()
-  hoveredGroup.value = null
-  lockedGroup.value = null
-  langHover.value = false
-  langLocked.value = false
+let desktopQuery: MediaQueryList | null = null
+let lastFocused: HTMLElement | null = null
+
+const sidebarWidth = computed(() => (collapsed.value ? 72 : 264))
+const shellStyle = computed(() => ({ '--app-sidebar-w': `${sidebarWidth.value}px` }))
+
+const shortcutLabel = computed(() => (isMac.value ? '⌘ K' : 'Ctrl K'))
+
+const collapseIcon = computed(() => {
+  if (isRtl.value) return collapsed.value ? 'mdi-chevron-left' : 'mdi-chevron-right'
+  return collapsed.value ? 'mdi-chevron-right' : 'mdi-chevron-left'
 })
 
-watch(menuOpen, (open) => {
-  document.body.style.overflow = open ? 'hidden' : ''
-  if (open && activeGroupKey.value) {
-    openDrawerGroups.value = {
-      ...openDrawerGroups.value,
-      [activeGroupKey.value]: true,
-    }
-  }
-})
+if (import.meta.client) {
+  isDesktop.value = window.matchMedia('(min-width: 1024px)').matches
+}
 
-onBeforeUnmount(() => {
-  document.body.style.overflow = ''
-  window.removeEventListener('scroll', onScroll)
-  window.removeEventListener('keydown', onKeydown)
-  window.removeEventListener('click', onDocClick)
-  headerObserver?.disconnect()
-  document.documentElement.style.removeProperty('--crm-header-h')
-})
-
-const roleLabel = computed(() => {
-  const roles: Record<string, string> = {
-    admin_doctor: t('users.roles.admin_doctor'),
-    doctor: t('users.roles.doctor'),
-    pharmacy: t('users.roles.pharmacy'),
-    lab: t('users.roles.lab'),
-    patient: t('users.roles.patient'),
-    clinic_staff: t('users.roles.clinic_staff'),
-    receptionist: t('users.roles.receptionist'),
-  }
-  const currentRole = user.value?.role
-  return currentRole ? roles[currentRole] || t('layout.systemUser') : t('layout.systemUser')
-})
-
-const userInitial = computed(() => {
-  const name = user.value?.fullName
-  return name ? name.charAt(0) : 'U'
-})
-
-const userName = computed(() => {
-  return user.value?.fullName || t('layout.guestUser')
-})
-
-const ALL_MENUS = computed(() => [
+/* ─── Navigation model ────────────────────────────────────────── */
+const ALL_MENUS = computed<ShellNavItem[]>(() => [
   { title: t('dashboard.title'), to: '/dashboard', icon: HomeAngle, roles: ['all'], group: 'main' },
   { title: t('myProfile.title'), to: '/my-profile', icon: Profile, roles: ['all'], group: 'main' },
   { title: t('mySessions.title'), to: '/my-sessions', icon: ShieldCheck, roles: ['all'], group: 'main' },
@@ -532,18 +710,6 @@ const ALL_MENUS = computed(() => [
   { title: t('dailyReports.title'), to: '/daily-reports', icon: FileText, roles: ['admin_doctor', 'doctor'], permission: 'dailyReports.view', group: 'finance' },
 ])
 
-const { can } = usePermissions()
-
-const hasAccess = (item: { roles: string[]; permission?: string }) => {
-  // A permission-aware entry (e.g. Patients) follows the effective access list;
-  // everything else keeps its existing role rule.
-  if (item.permission) return can(item.permission)
-  if (item.roles.includes('all')) return true
-  const currentUserRole = user.value?.role
-  if (!currentUserRole) return false
-  return item.roles.includes(currentUserRole)
-}
-
 const GROUP_DEFS = [
   { key: 'main', labelKey: 'layout.menuMain', icon: HomeAngle },
   { key: 'clinical', labelKey: 'layout.menuClinical', icon: MedicalKit },
@@ -553,6 +719,14 @@ const GROUP_DEFS = [
   { key: 'finance', labelKey: 'layout.menuFinance', icon: Wallet },
 ]
 
+function hasAccess(item: { roles: string[]; permission?: string }): boolean {
+  if (item.permission) return can(item.permission)
+  if (item.roles.includes('all')) return true
+  const currentRole = user.value?.role
+  if (!currentRole) return false
+  return item.roles.includes(currentRole)
+}
+
 const visibleGroups = computed(() =>
   GROUP_DEFS
     .map((group) => ({
@@ -560,1552 +734,1830 @@ const visibleGroups = computed(() =>
       label: t(group.labelKey),
       items: ALL_MENUS.value.filter((item) => item.group === group.key && hasAccess(item)),
     }))
-    .filter((group) => group.items.length > 0)
+    .filter((group) => group.items.length > 0),
 )
 
-const activeGroupKey = computed(() => {
-  const group = visibleGroups.value.find((g) =>
-    g.items.some((item) => isActive(item.to))
+const navItems = computed(() =>
+  visibleGroups.value.flatMap((group) =>
+    group.items.map((item) => ({
+      ...item,
+      groupKey: group.key,
+      groupLabel: group.label,
+    })),
+  ),
+)
+
+function isActive(path: string): boolean {
+  if (path === '/dashboard') return route.path === '/dashboard'
+  return route.path === path || route.path.startsWith(`${path}/`)
+}
+
+const activeItem = computed(() => {
+  const matches = navItems.value.filter((item) => isActive(item.to))
+  return matches.sort((a, b) => b.to.length - a.to.length)[0] ?? null
+})
+
+const activeGroupKey = computed(() => activeItem.value?.groupKey ?? null)
+const activeGroup = computed(
+  () => visibleGroups.value.find((group) => group.key === activeGroupKey.value) ?? null,
+)
+
+const messagesPath = computed(() => {
+  if (navItems.value.some((item) => item.to === '/patient/messaging')) return '/patient/messaging'
+  if (navItems.value.some((item) => item.to === '/messaging')) return '/messaging'
+  return ''
+})
+
+/* ─── Navigation scroll ───────────────────────────────────────── */
+/* Scroll only the given container (never the window) — scrollIntoView
+   would also scroll the document, making the page jump on rail clicks. */
+function revealWithin(
+  container: HTMLElement | null | undefined,
+  target: HTMLElement | null | undefined,
+  pad = 8,
+): void {
+  if (!container || !target) return
+  const box = container.getBoundingClientRect()
+  const rect = target.getBoundingClientRect()
+  if (rect.top >= box.top + pad && rect.bottom <= box.bottom - pad) return
+  const delta = rect.top < box.top + pad ? rect.top - box.top - pad : rect.bottom - box.bottom + pad
+  container.scrollTo({ top: Math.max(0, container.scrollTop + delta), behavior: 'smooth' })
+}
+
+function handleRailGroup(key: string): void {
+  collapsed.value = false
+  void nextTick(() => {
+    revealWithin(
+      navScrollRef.value,
+      navScrollRef.value?.querySelector<HTMLElement>(`[data-group="${key}"]`),
+    )
+  })
+}
+
+async function scrollActiveNavIntoView(): Promise<void> {
+  await nextTick()
+  revealWithin(
+    navScrollRef.value,
+    navScrollRef.value?.querySelector<HTMLElement>('.app-nav__item.is-active'),
   )
-  return group ? group.key : null
+}
+
+/* ─── Search ──────────────────────────────────────────────────── */
+const searchResults = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
+  if (!query) return navItems.value
+  return navItems.value.filter((item) =>
+    `${item.title} ${item.groupLabel}`.toLowerCase().includes(query),
+  )
+})
+
+function openSearch(): void {
+  closePopovers()
+  if (navOpen.value) closeNav(false)
+  if (typeof document !== 'undefined') lastFocused = document.activeElement as HTMLElement | null
+  searchOpen.value = true
+  searchQuery.value = ''
+  searchIndex.value = 0
+  nextTick(() => searchInput.value?.focus())
+}
+
+function closeSearch(): void {
+  if (!searchOpen.value) return
+  searchOpen.value = false
+  nextTick(() => lastFocused?.focus())
+}
+
+function moveSearch(delta: number): void {
+  const total = searchResults.value.length
+  if (!total) return
+  searchIndex.value = (searchIndex.value + delta + total) % total
+  scrollActiveResult()
+}
+
+function selectSearch(): void {
+  const result = searchResults.value[searchIndex.value]
+  if (result) goTo(result.to)
+}
+
+function goTo(path: string): void {
+  closeSearch()
+  closePopovers()
+  if (navOpen.value) closeNav(false)
+  if (route.path !== path) void router.push(path)
+}
+
+async function scrollActiveResult(): Promise<void> {
+  await nextTick()
+  revealWithin(
+    resultsRef.value,
+    resultsRef.value?.querySelector<HTMLElement>('.app-spotlight__item.is-active'),
+  )
+}
+
+watch([searchQuery, searchResults], () => {
+  searchIndex.value = 0
+  if (searchOpen.value) void scrollActiveResult()
+})
+
+/* ─── Popovers ────────────────────────────────────────────────── */
+function togglePopover(key: ShellPopover): void {
+  openPopover.value = openPopover.value === key ? null : key
+}
+
+function closePopovers(): void {
+  openPopover.value = null
+}
+
+function onDocumentClick(event: MouseEvent): void {
+  if (!openPopover.value) return
+  const target = event.target as Element | null
+  if (target?.closest('[data-shell-popover]')) return
+  closePopovers()
+}
+
+/* ─── Sidebar / mobile nav ────────────────────────────────────── */
+function openNav(): void {
+  if (isDesktop.value) return
+  closePopovers()
+  closeSearch()
+  navOpen.value = true
+  nextTick(() => navCloseRef.value?.focus())
+}
+
+function closeNav(restoreFocus = true): void {
+  if (!navOpen.value) return
+  navOpen.value = false
+  if (restoreFocus) nextTick(() => menuButtonRef.value?.focus())
+}
+
+function onNavigate(): void {
+  if (navOpen.value) closeNav(false)
+}
+
+function onDesktopChange(event: MediaQueryListEvent): void {
+  isDesktop.value = event.matches
+  if (event.matches) navOpen.value = false
+}
+
+/* ─── Topbar scroll state ─────────────────────────────────────── */
+function onScroll(): void {
+  scrolled.value = window.scrollY > 4
+}
+
+/* ─── Keyboard shortcuts ──────────────────────────────────────── */
+function onKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null
+  const typing = !!target && (
+    target.tagName === 'INPUT'
+    || target.tagName === 'TEXTAREA'
+    || target.tagName === 'SELECT'
+    || target.isContentEditable
+  )
+
+  if ((event.key === 'k' || event.key === 'K') && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault()
+    if (searchOpen.value) {
+      searchInput.value?.focus()
+    } else {
+      openSearch()
+    }
+    return
+  }
+
+  if (event.key === '/' && !typing && !searchOpen.value) {
+    event.preventDefault()
+    openSearch()
+    return
+  }
+
+  if (event.key === 'Escape') {
+    if (searchOpen.value) {
+      closeSearch()
+      return
+    }
+    if (openPopover.value) {
+      closePopovers()
+      return
+    }
+    if (navOpen.value) closeNav()
+  }
+}
+
+/* ─── Account / preferences ───────────────────────────────────── */
+const roleLabel = computed(() => {
+  const roles: Record<string, string> = {
+    admin_doctor: t('users.roles.admin_doctor'),
+    doctor: t('users.roles.doctor'),
+    pharmacy: t('users.roles.pharmacy'),
+    lab: t('users.roles.lab'),
+    patient: t('users.roles.patient'),
+    clinic_staff: t('users.roles.clinic_staff'),
+    receptionist: t('users.roles.receptionist'),
+  }
+  const currentRole = user.value?.role
+  return currentRole ? roles[currentRole] || t('layout.systemUser') : t('layout.systemUser')
+})
+
+const userInitial = computed(() => {
+  const name = user.value?.fullName?.trim()
+  return name ? name.charAt(0) : 'U'
+})
+
+const userName = computed(() => user.value?.fullName || t('layout.guestUser'))
+const accountContact = computed(() => user.value?.email || user.value?.phone || roleLabel.value)
+const isAdmin = computed(() => user.value?.role === 'admin_doctor')
+
+async function switchLanguage(code: 'fa' | 'en'): Promise<void> {
+  closePopovers()
+  useCookie('i18n_lang', { sameSite: 'lax', maxAge: 60 * 60 * 24 * 365, path: '/' }).value = code
+  if (typeof localStorage !== 'undefined') localStorage.setItem('locale', code)
+  await setLocale(code)
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = code
+    document.documentElement.dir = code === 'fa' ? 'rtl' : 'ltr'
+  }
+}
+
+function onLogout(): void {
+  closePopovers()
+  void logout()
+}
+
+async function startTour(): Promise<void> {
+  closePopovers()
+  collapsed.value = false
+  await nextTick()
+  await tutorial.startTutorial()
+}
+
+/* ─── Effects ─────────────────────────────────────────────────── */
+function syncSidebarVar(): void {
+  if (typeof document === 'undefined') return
+  const width = isDesktop.value ? sidebarWidth.value : 0
+  document.documentElement.style.setProperty('--app-sidebar-w', `${width}px`)
+}
+
+watch(collapsed, (value) => {
+  collapsedCookie.value = value
+})
+
+watch([isDesktop, sidebarWidth], syncSidebarVar, { immediate: true })
+
+watch([searchOpen, navOpen, isDesktop], () => {
+  if (typeof document === 'undefined') return
+  const mobileNavOpen = navOpen.value && !isDesktop.value
+  const lock = searchOpen.value || mobileNavOpen
+  document.body.style.overflow = lock ? 'hidden' : ''
+  document.body.classList.toggle('app-nav-open', mobileNavOpen)
+})
+
+watch(
+  () => route.path,
+  async () => {
+    closePopovers()
+    searchOpen.value = false
+    if (!isDesktop.value) navOpen.value = false
+    await scrollActiveNavIntoView()
+  },
+  { immediate: true, flush: 'post' },
+)
+
+useHead({
+  script: [
+    {
+      key: 'shell-theme-boot',
+      tagPosition: 'head',
+      innerHTML: `(function(){try{var s=localStorage.getItem('theme');var d=s==='dark'||(!s&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark')}document.documentElement.style.colorScheme=d?'dark':'light'}catch(e){}})();`,
+    },
+  ],
+})
+
+onMounted(() => {
+  initTheme()
+  void tutorial.fetchStatus()
+
+  isMac.value = /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)
+
+  desktopQuery = window.matchMedia('(min-width: 1024px)')
+  isDesktop.value = desktopQuery.matches
+  desktopQuery.addEventListener('change', onDesktopChange)
+
+  onScroll()
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('click', onDocumentClick)
+
+  booted.value = true
+  void scrollActiveNavIntoView()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('click', onDocumentClick)
+  desktopQuery?.removeEventListener('change', onDesktopChange)
+  document.body.style.overflow = ''
+  document.body.classList.remove('app-nav-open')
+  document.documentElement.style.removeProperty('--app-sidebar-w')
 })
 </script>
 
 <style scoped>
-/* ── Header shell ─────────────────────────────────────────── */
+/* ═══════════════════════════════════════════════════════════════
+   TOKENS — Apple system palette and materials
+   ═══════════════════════════════════════════════════════════════ */
+.app-vuetify {
+  --app-gap: 12px;
+  --app-sidebar-w: 264px;
+  --app-toolbar-h: 52px;
 
-.crm-header {
-  position: sticky;
-  top: 0;
-  z-index: 100;
+  --app-bg: #f5f5f7;
+  --app-material: rgba(255, 255, 255, 0.72);
+  --app-material-strong: rgba(255, 255, 255, 0.86);
+
+  --app-hairline: rgba(0, 0, 0, 0.08);
+  --app-hairline-strong: rgba(0, 0, 0, 0.14);
+
+  --app-label: #1d1d1f;
+  --app-secondary: #6e6e73;
+  --app-tertiary: #8e8e93;
+
+  --app-fill: rgba(120, 120, 128, 0.12);
+  --app-fill-strong: rgba(120, 120, 128, 0.2);
+
+  --app-accent: #007aff;
+  --app-accent-tint: rgba(0, 122, 255, 0.12);
+  --app-red: #ff3b30;
+  --app-red-tint: rgba(255, 59, 48, 0.12);
+
+  --app-shadow:
+    0 18px 50px -20px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.04);
+
+  --app-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  background: transparent !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-.crm-header__inner {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1.25rem;
-  transition: box-shadow 0.3s ease, background-color 0.3s ease;
+.dark .app-vuetify {
+  --app-bg: #000000;
+  --app-material: rgba(28, 28, 30, 0.72);
+  --app-material-strong: rgba(28, 28, 30, 0.88);
+
+  --app-hairline: rgba(255, 255, 255, 0.1);
+  --app-hairline-strong: rgba(255, 255, 255, 0.18);
+
+  --app-label: #f5f5f7;
+  --app-secondary: #a1a1a6;
+  --app-tertiary: #6e6e73;
+
+  --app-fill: rgba(120, 120, 128, 0.24);
+  --app-fill-strong: rgba(120, 120, 128, 0.32);
+
+  --app-accent: #0a84ff;
+  --app-accent-tint: rgba(10, 132, 255, 0.2);
+  --app-red: #ff453a;
+  --app-red-tint: rgba(255, 69, 58, 0.16);
+
+  --app-shadow:
+    0 18px 50px -20px rgba(0, 0, 0, 0.8),
+    0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
-/* Frosted glass layer lives on ::before so the header itself never
-   becomes a containing block for any fixed-position overlays. */
-.crm-header__inner::before {
-  content: '';
-  position: absolute;
+:global(body) {
+  background: #f5f5f7;
+}
+
+:global(.dark body) {
+  background: #000;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BOOT
+   ═══════════════════════════════════════════════════════════════ */
+.app-boot {
+  position: fixed;
   inset: 0;
-  z-index: -1;
-}
-
-
-:global(.dark) .crm-header__inner::before {
-  background: rgba(15, 17, 23, 0.78);
-}
-
-:global(.dark) .crm-header__inner.is-scrolled::before {
-  background: rgba(15, 17, 23, 0.9);
-}
-
-/* ── Brand ────────────────────────────────────────────────── */
-
-.crm-brand {
+  z-index: 2500;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.625rem;
-  text-decoration: none;
-  flex-shrink: 0;
-  border-radius: 12px;
-  outline: none;
+  justify-content: center;
+  gap: 18px;
+  background-color: var(--app-bg);
+  background-image: radial-gradient(600px 420px at 50% 120%, rgba(0, 122, 255, 0.08), transparent 62%);
 }
 
-.crm-brand:focus-visible {
-  outline: 2px solid #5f8feb;
-  outline-offset: 2px;
+.app-boot__icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 11px;
+  border: 1px solid var(--app-hairline);
+  border-radius: 16px;
+  background: var(--app-material-strong);
+  box-shadow: var(--app-shadow);
 }
 
-.crm-brand__logo {
-  width: 42px;
-  height: 42px;
-  flex-shrink: 0;
+.app-boot__logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
-.dark .crm-brand__logo {
+.dark .app-boot__logo {
   filter: brightness(15.2) contrast(1.1);
 }
 
-.crm-brand__name {
-  font-size: 0.9375rem;
-  font-weight: 700;
-  color: #1e293b;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.dark .crm-brand__name {
-  color: #adb3be;
-}
-
-:global(.dark) .crm-brand__name {
-  color: #e2e8f0;
-}
-
-.crm-brand__sub {
-  display: block;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: #5f8feb;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-:global(.dark) .crm-brand__sub {
-  color: #22d3ee;
-}
-
-/* ── Navigation ───────────────────────────────────────────── */
-
-.crm-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-  max-width: min-content;
-  margin-inline: 0.25rem;
-  background-color: white;
-  border-radius: 9999px;
-  padding: 0.25rem 0.25rem;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-}
-
-.dark .crm-nav {
-  background-color: #242426;
-  color: white
-}
-
-:global(.dark) .crm-nav {
-  background: rgba(15, 17, 23, 0.5);
-  border-color: rgba(255, 255, 255, 0.06);
-}
-
-/* ── Mobile / tablet menu toggle ──────────────────────────── */
-
-.crm-nav-toggle {
+.app-boot__bar {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 12px;
-  background: transparent;
-  color: #475569;
-  cursor: pointer;
-  outline: none;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.18s ease, color 0.18s ease;
+  width: 120px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--app-fill);
 }
 
-.dark .crm-nav-toggle {
-  color: #afb3b9;
-}
-
-.crm-nav-toggle:hover {
-  background: rgba(0, 173, 181, 0.08);
-  color: #00838f;
-}
-
-.crm-nav-toggle:focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 173, 181, 0.5);
-}
-
-:global(.dark) .crm-nav-toggle {
-  color: #94a3b8;
-}
-
-:global(.dark) .crm-nav-toggle:hover {
-  background: rgba(34, 211, 238, 0.1);
-  color: #22d3ee;
-}
-
-.crm-nav-toggle__line {
+.app-boot__bar span {
   position: absolute;
-  left: 50%;
-  width: 18px;
-  height: 2px;
+  inset-block: 0;
+  width: 40%;
   border-radius: 9999px;
-  background: currentColor;
-  transform: translateX(-50%);
-  transition: transform 0.28s ease, opacity 0.2s ease, top 0.28s ease;
+  background: var(--app-accent);
+  animation: app-boot-slide 1.1s var(--app-ease) infinite;
 }
 
-.crm-nav-toggle__line--top {
-  top: calc(50% - 7px);
+@keyframes app-boot-slide {
+  from {
+    inset-inline-start: -40%;
+  }
+
+  to {
+    inset-inline-start: 100%;
+  }
 }
 
-.crm-nav-toggle__line--mid {
-  top: calc(50% - 1px);
+.app-progress {
+  position: fixed !important;
+  inset-inline: 0;
+  top: 0;
+  z-index: 2600;
+  margin: 0 !important;
 }
 
-.crm-nav-toggle__line--bot {
-  top: calc(50% + 5px);
-}
-
-.crm-nav-toggle.is-open .crm-nav-toggle__line--top {
-  top: 50%;
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-
-.crm-nav-toggle.is-open .crm-nav-toggle__line--mid {
-  opacity: 0;
-}
-
-.crm-nav-toggle.is-open .crm-nav-toggle__line--bot {
-  top: 50%;
-  transform: translate(-50%, -50%) rotate(-45deg);
-}
-
-.crm-nav__group {
+/* ═══════════════════════════════════════════════════════════════
+   APP CANVAS
+   ═══════════════════════════════════════════════════════════════ */
+.app {
   position: relative;
+  min-height: 100dvh;
+  background-color: var(--app-bg);
+  background-image:
+    radial-gradient(900px 540px at 84% 110%, rgba(0, 122, 255, 0.09), transparent 62%),
+    radial-gradient(760px 500px at 6% 106%, rgba(94, 92, 230, 0.07), transparent 60%);
+  color: var(--app-label);
 }
 
-.crm-nav__trigger {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.75rem 1.25rem;
-  border-radius: 9999px;
-  border: none;
-  background: transparent;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: #475569;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  white-space: nowrap;
-  outline: none;
+.dark .app {
+  background-image:
+    radial-gradient(900px 540px at 84% 110%, rgba(10, 132, 255, 0.14), transparent 62%),
+    radial-gradient(760px 500px at 6% 106%, rgba(94, 92, 230, 0.1), transparent 60%);
 }
 
-.dark .crm-nav__trigger {
-  color: #afb3b9;
-}
-
-.crm-nav__trigger:hover {
-  background: rgba(0, 173, 181, 0.08);
-  color: #00838f;
-}
-
-.crm-nav__trigger--active {
-  background: #5f8feb;
-  color: #f8f9fb;
-  fill: #5f8feb;
+.app-skip {
+  position: fixed;
+  top: 10px;
+  inset-inline-start: 10px;
+  z-index: 3000;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--app-accent);
+  color: #fff;
+  font-size: 12px;
   font-weight: 600;
+  transform: translateY(-160%);
+  transition: transform 0.2s var(--app-ease);
 }
 
-.dark .crm-nav__trigger--active {
-  color: #000000;
+.app-skip:focus {
+  transform: translateY(0);
 }
 
-:global(.dark) .crm-nav__trigger {
-  color: #94a3b8;
-}
-
-:global(.dark) .crm-nav__trigger:hover {
-  background: rgba(0, 173, 181, 0.1);
-  color: #22d3ee;
-}
-
-.dark .crm-nav__trigger:hover {
-  background: rgba(11, 231, 243, 0.695);
-  color: #000000;
-}
-
-
-:global(.dark) .crm-nav__trigger--active {
-  background: rgba(0, 173, 181, 0.14);
-  color: #22d3ee;
-}
-
-.crm-nav__trigger:focus-visible {
-  outline: 2px solid #5f8feb;
-  outline-offset: 2px;
-}
-
-.crm-nav__trigger-icon {
-  width: 1rem;
-  height: 1rem;
-  opacity: 0.7;
-  flex-shrink: 0;
-}
-
-.crm-nav__chevron {
-  width: 0.75rem;
-  height: 0.75rem;
-  opacity: 0.5;
-  transition: transform 0.2s ease;
-}
-
-.crm-nav__chevron.is-rotated {
-  transform: rotate(180deg);
-}
-
-/* ── Dropdown ─────────────────────────────────────────────── */
-
-.crm-nav__dropdown {
+/* ═══════════════════════════════════════════════════════════════
+   SIDEBAR
+   ═══════════════════════════════════════════════════════════════ */
+.app-sidebar {
+  position: fixed;
+  inset-block: 8px;
+  inset-inline-start: 8px;
+  z-index: 60;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  position: absolute;
-  top: calc(100% + 10px);
-  inset-inline-start: 0;
-  min-width: 248px;
-  padding: 0.5rem;
-  background: white;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 14px;
-  box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.18);
-  backdrop-filter: blur(24px) saturate(1.6);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  z-index: 110;
+  width: min(320px, calc(100vw - 16px));
+  overflow: hidden;
+  border: 1px solid var(--app-hairline);
+  border-radius: 18px;
+  background: var(--app-material);
+  box-shadow: var(--app-shadow);
+  backdrop-filter: saturate(180%) blur(28px);
+  -webkit-backdrop-filter: saturate(180%) blur(28px);
+  transform: translateX(calc(-100% - 16px));
+  visibility: hidden;
+  transition:
+    transform 0.34s var(--app-ease),
+    visibility 0.34s,
+    width 0.34s var(--app-ease);
+  will-change: transform;
 }
 
-.dark .crm-nav__dropdown {
-  background: #29292C;
+[dir='rtl'] .app-sidebar {
+  transform: translateX(calc(100% + 16px));
 }
 
-:global(.dark) .crm-nav__dropdown {
-  background: rgba(30, 41, 59, 0.96);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.5);
+.app-sidebar.is-open,
+[dir='rtl'] .app-sidebar.is-open {
+  transform: translateX(0);
+  visibility: visible;
 }
 
-/* Invisible hover bridge: keeps the menu open while the cursor
-   crosses the gap between the trigger pill and the dropdown. */
-.crm-nav__dropdown::after {
-  content: '';
-  position: absolute;
-  top: -10px;
-  inset-inline-start: 0;
-  inset-inline-end: 0;
-  height: 10px;
+@media (min-width: 1024px) {
+  .app-sidebar,
+  [dir='rtl'] .app-sidebar {
+    inset-block: var(--app-gap);
+    inset-inline-start: var(--app-gap);
+    width: var(--app-sidebar-w);
+    border-radius: 20px;
+    transform: none;
+    visibility: visible;
+  }
 }
 
-:global(.dark) .crm-nav__dropdown::before {
-  border-bottom-color: rgba(30, 41, 59, 0.96);
-}
-
-.crm-nav__dropdown-head {
+/* Header */
+.app-sidebar__head {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.625rem 0.625rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #5f8feb;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-  margin-bottom: 0.375rem;
+  gap: 8px;
+  padding: 12px 10px 10px;
 }
 
-:global(.dark) .crm-nav__dropdown-head {
-  color: #22d3ee;
-  border-bottom-color: rgba(255, 255, 255, 0.08);
-}
-
-.crm-nav__item {
+.app-brand {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 0.625rem;
-  padding: 0.5rem 0.625rem;
-  border-radius: 10px;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: #475569;
-  text-decoration: none;
-  transition: all 0.15s ease;
-  outline: none;
-}
-
-.dark .crm-nav__item {
-  color: #afb3b9;
-}
-
-.crm-nav__item:hover {
-  background: rgba(0, 173, 181, 0.07);
-  color: #00838f;
-}
-
-.crm-nav__item--active {
-  background: rgba(0, 173, 181, 0.1);
-  color: #5f8feb;
-  font-weight: 600;
-}
-
-:global(.dark) .crm-nav__item {
-  color: #cbd5e1;
-}
-
-:global(.dark) .crm-nav__item:hover {
-  background: rgba(0, 173, 181, 0.1);
-  color: #22d3ee;
-}
-
-:global(.dark) .crm-nav__item--active {
-  background: rgba(0, 173, 181, 0.14);
-  color: #22d3ee;
-}
-
-.crm-nav__item:focus-visible {
-  outline: 2px solid #5f8feb;
-  outline-offset: -2px;
-}
-
-.crm-nav__item-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.03);
-  color: #94a3b8;
-  flex-shrink: 0;
-  transition: all 0.15s ease;
-}
-
-:global(.dark) .crm-nav__item-icon {
-  background: rgba(255, 255, 255, 0.05);
-  color: #94a3b8;
-}
-
-.crm-nav__item:hover .crm-nav__item-icon {
-  background: rgba(0, 173, 181, 0.12);
-  color: #5f8feb;
-}
-
-.crm-nav__item--active .crm-nav__item-icon {
-  background: rgba(0, 173, 181, 0.14);
-  color: #5f8feb;
-}
-
-:global(.dark) .crm-nav__item:hover .crm-nav__item-icon {
-  color: #22d3ee;
-}
-
-:global(.dark) .crm-nav__item--active .crm-nav__item-icon {
-  color: #22d3ee;
-}
-
-/* ── Header center (search) ───────────────────────────────── */
-
-.crm-header__center {
-  flex: 1;
-  display: flex;
-  justify-content: center;
+  gap: 10px;
   min-width: 0;
-}
-
-.crm-search {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  max-width: 360px;
-  height: 36px;
-  padding: 0.6875rem;
-  background: rgba(0, 0, 0, 0.03);
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  padding: 2px;
   border-radius: 10px;
-  transition: all 0.2s ease;
 }
 
-:global(.dark) .crm-search {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.06);
+.app-brand__mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  border: 1px solid var(--app-hairline);
+  border-radius: 9px;
+  background: var(--app-material-strong);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.03);
 }
 
-.crm-search:focus-within {
-  border-color: rgba(0, 173, 181, 0.4);
-  box-shadow: 0 0 0 3px rgba(0, 173, 181, 0.08);
-  background: white;
-}
-
-:global(.dark) .crm-search:focus-within {
-  background: rgba(15, 17, 23, 0.9);
-}
-
-.crm-search__btn {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.app-brand__logo {
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  background: none;
-  cursor: pointer;
-  outline: none;
-  color: #94a3b8;
+  object-fit: contain;
 }
 
-.crm-search__btn::placeholder {
-  color: #94a3b8;
+.dark .app-brand__logo {
+  filter: brightness(15.2) contrast(1.1);
 }
 
-.crm-search__btn:focus-visible {
-  outline: 2px solid #5f8feb;
-  outline-offset: -2px;
-  border-radius: 8px;
-}
-
-.crm-search__kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 20px;
-  min-width: 20px;
-  padding: 0 5px;
-  border-radius: 5px;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  font-family: inherit;
-  color: #94a3b8;
-  background: rgba(0, 0, 0, 0.04);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-}
-
-:global(.dark) .crm-search__kbd {
-  color: #64748b;
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-/* ── Search modal ─────────────────────────────────────────── */
-
-.crm-search-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  background: rgba(15, 17, 23, 0.4);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 12vh;
-}
-
-.crm-search-modal__box {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  width: min(560px, 92vw);
-  padding: 0.875rem 1rem;
-  background: white;
-  border-radius: 14px;
-  box-shadow: 0 24px 56px -16px rgba(15, 23, 42, 0.35);
-}
-
-:global(.dark) .crm-search-modal__box {
-  background: #1e293b;
-}
-
-/* ── Actions ──────────────────────────────────────────────── */
-
-.crm-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
-}
-
-.crm-icon-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 12px;
-  background: transparent;
-  color: #64748b;
-  fill: #64748b;
-  stroke: #64748b;
-  stroke-width: 0.5px;
-  cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  appearance: none;
-  outline: none;
-  transition: background-color 0.18s ease, color 0.18s ease, fill 0.18s ease,
-    stroke 0.18s ease, transform 0.12s ease;
-}
-
-.crm-icon-btn:hover {
-  background: rgba(0, 173, 181, 0.08);
-  color: #0f766e;
-  fill: #0f766e;
-  stroke: #0f766e;
-}
-
-.crm-icon-btn:active {
-  transform: scale(0.92);
-  background: rgba(0, 173, 181, 0.14);
-}
-
-:global(.dark) .crm-icon-btn {
-  color: #94a3b8;
-  fill: #94a3b8;
-  stroke: #94a3b8;
-}
-
-:global(.dark) .crm-icon-btn:hover {
-  background: rgba(34, 211, 238, 0.1);
-  color: #22d3ee;
-  fill: #22d3ee;
-  stroke: #22d3ee;
-}
-
-.crm-icon-btn:focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 173, 181, 0.5);
-}
-
-:global(.dark) .crm-icon-btn:focus-visible {
-  box-shadow: 0 0 0 2px #0f1117, 0 0 0 4px rgba(34, 211, 238, 0.55);
-}
-
-.crm-icon-btn--logout:hover {
-  background: rgba(239, 68, 68, 0.08);
-  color: #dc2626;
-  fill: #dc2626;
-  stroke: #dc2626;
-}
-
-:global(.dark) .crm-icon-btn--logout:hover {
-  background: rgba(239, 68, 68, 0.12);
-  color: #f87171;
-  fill: #f87171;
-  stroke: #f87171;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .crm-icon-btn {
-    transition: none;
-  }
-}
-
-.crm-notice-dot {
-  position: absolute;
-  top: 7px;
-  inset-inline-end: 7px;
-  width: 6px;
-  height: 6px;
-  background: #ef4444;
-  border-radius: 9999px;
-  border: 2px solid white;
-  box-sizing: content-box;
-}
-
-:global(.dark) .crm-notice-dot {
-  border-color: #0f1117;
-}
-
-/* ── Language dropdown ────────────────────────────────────── */
-
-.crm-lang {
-  position: relative;
-}
-
-.crm-lang__dropdown {
-  position: absolute;
-  top: calc(100% + 10px);
-  inset-inline-end: 0;
-  min-width: 140px;
-  padding: 0.375rem;
-  background: white;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 12px;
-  box-shadow: 0 16px 32px -12px rgba(15, 23, 42, 0.18);
-  z-index: 115;
-}
-
-/* Invisible hover bridge for the language dropdown */
-.crm-lang__dropdown::before {
-  content: '';
-  position: absolute;
-  top: -10px;
-  inset-inline-start: 0;
-  inset-inline-end: 0;
-  height: 10px;
-}
-
-:global(.dark) .crm-lang__dropdown {
-  background: rgba(30, 41, 59, 0.96);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 16px 32px -12px rgba(0, 0, 0, 0.5);
-}
-
-.crm-lang__option {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.5rem 0.625rem;
-  border: none;
-  background: none;
-  border-radius: 8px;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: #475569;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  outline: none;
-}
-
-.crm-lang__option:hover {
-  background: rgba(0, 173, 181, 0.07);
-  color: #5f8feb;
-}
-
-.crm-lang__option--active {
-  background: rgba(0, 173, 181, 0.1);
-  color: #5f8feb;
-  font-weight: 600;
-}
-
-:global(.dark) .crm-lang__option {
-  color: #cbd5e1;
-}
-
-:global(.dark) .crm-lang__option:hover {
-  background: rgba(0, 173, 181, 0.1);
-  color: #22d3ee;
-}
-
-:global(.dark) .crm-lang__option--active {
-  background: rgba(0, 173, 181, 0.14);
-  color: #22d3ee;
-}
-
-.crm-lang__option:focus-visible {
-  outline: 2px solid #5f8feb;
-  outline-offset: -2px;
-}
-
-/* ── Divider ──────────────────────────────────────────────── */
-
-.crm-divider {
-  width: 1px;
-  height: 24px;
-  background: rgba(0, 0, 0, 0.07);
-  margin-inline: 0.375rem;
-}
-
-:global(.dark) .crm-divider {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-/* ── User chip ────────────────────────────────────────────── */
-
-.crm-user-chip {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.3rem .3rem 0.3rem 0.6rem;
-  border: none;
-  background: none;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  outline: none;
-}
-
-.crm-user-chip:hover {
-  background: rgba(0, 0, 0, 0.03);
-}
-
-:global(.dark) .crm-user-chip:hover {
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.crm-user-chip:focus-visible {
-  outline: 2px solid #5f8feb;
-  outline-offset: 2px;
-}
-
-.crm-user-chip__avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #5f8feb, #0ea5e9);
-  color: white;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.crm-user-chip__name {
-  display: block;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #1e293b;
-  line-height: 1.2;
-  text-align: start;
-  white-space: nowrap;
-  max-width: 132px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dark .crm-user-chip__name {
-  color: #adb3be;
-}
-
-:global(.dark) .crm-user-chip__name {
-  color: #e2e8f0;
-}
-
-.crm-user-chip__role {
-  display: block;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: #5f8feb;
-  line-height: 1.2;
-  text-align: start;
-  white-space: nowrap;
-}
-
-.crm-user-chip__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px
-}
-
-:global(.dark) .crm-user-chip__role {
-  color: #22d3ee;
-}
-
-/* ── Ambient orbs ─────────────────────────────────────────── */
-
-.dash-orb {
-  position: fixed;
-  border-radius: 9999px;
-  filter: blur(64px);
-  opacity: 0.55;
-  pointer-events: none;
-}
-
-.dash-orb-a {
-  width: 880px;
-  height: 880px;
-  top: -280px;
-  inset-inline-end: -180px;
-  background: radial-gradient(circle, rgba(0, 173, 181, 0.3), transparent 70%);
-}
-
-.dash-orb-b {
-  width: 380px;
-  height: 380px;
-  top: 260px;
-  inset-inline-start: -70px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.2), transparent 70%);
-}
-
-.dash-orb-c {
-  width: 520px;
-  height: 520px;
-  inset-inline-start: 35%;
-  bottom: -200px;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.16), transparent 70%);
-}
-
-:global(.dark) .dash-orb-a {
-  background: radial-gradient(circle, rgba(0, 173, 181, 0.4), transparent 70%);
-}
-
-:global(.dark) .dash-orb-b {
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.32), transparent 70%);
-}
-
-:global(.dark) .dash-orb-c {
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.3), transparent 70%);
-}
-
-/* ── Dropdown transition ──────────────────────────────────── */
-
-.dropdown-enter-active,
-.dropdown-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s ease;
-  transform-origin: top;
-}
-
-.dropdown-enter-from,
-.dropdown-leave-to {
-  opacity: 0;
-  transform: translateY(-6px) scale(0.98);
-}
-
-.dropdown-leave-active {
-  pointer-events: none;
-}
-
-/* ── Generic fade ─────────────────────────────────────────── */
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.25s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-.fade-leave-active {
-  pointer-events: none;
-}
-
-/* ── Side navigation drawer (mobile / tablet) ─────────────── */
-
-.crm-drawer {
-  display: flex;
-  flex-direction: column;
-  background: rgba(248, 250, 252, 0.98);
-  border-inline-end: 1px solid rgba(15, 23, 42, 0.08);
-}
-
-:global(.dark) .crm-drawer {
-  background: rgba(15, 17, 23, 0.98);
-  border-inline-end-color: rgba(255, 255, 255, 0.08);
-}
-
-.crm-drawer__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 1rem 0.875rem 0.875rem;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
-}
-
-:global(.dark) .crm-drawer__head {
-  border-bottom-color: rgba(255, 255, 255, 0.08);
-}
-
-.crm-drawer__brand {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  min-width: 0;
-  border-radius: 12px;
-  text-decoration: none;
-  outline: none;
-}
-
-.crm-drawer__brand:focus-visible {
-  outline: 2px solid #5f8feb;
-  outline-offset: 2px;
-}
-
-.crm-drawer__logo {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-}
-
-.crm-drawer__brand-text {
+.app-brand__text {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.crm-drawer__brand-text h2 {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: #1e293b;
-  line-height: 1.25;
-  white-space: nowrap;
+.app-brand__name {
   overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dark .crm-drawer__brand-text h2 {
-  color: #adb3be;
-}
-
-:global(.dark) .crm-drawer__brand-text h2 {
-  color: #e2e8f0;
-}
-
-.crm-drawer__brand-text span {
-  font-size: 0.6875rem;
+  font-size: 13px;
   font-weight: 600;
-  color: #5f8feb;
-  line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
+  letter-spacing: -0.01em;
+  color: var(--app-label);
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.crm-drawer__close {
+.app-brand__sub {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--app-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-sidebar__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.app-sidebar__close,
+.app-sidebar__collapse {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.03);
-  color: #64748b;
-  cursor: pointer;
-  outline: none;
-  transition: all 0.18s ease;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--app-tertiary);
+  transition:
+    background 0.16s var(--app-ease),
+    color 0.16s var(--app-ease);
 }
 
-.crm-drawer__close:hover {
-  background: rgba(0, 173, 181, 0.1);
-  color: #00838f;
-  transform: rotate(90deg);
+.app-sidebar__close:hover,
+.app-sidebar__collapse:hover {
+  background: var(--app-fill);
+  color: var(--app-label);
 }
 
-.crm-drawer__close:focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 173, 181, 0.5);
+.app-sidebar__collapse {
+  display: none;
 }
 
-.crm-drawer__close svg {
-  width: 18px;
-  height: 18px;
+.app-close-icon {
+  width: 15px;
+  height: 15px;
 }
 
-:global(.dark) .crm-drawer__close {
-  background: rgba(255, 255, 255, 0.05);
-  color: #94a3b8;
-}
-
-:global(.dark) .crm-drawer__close:hover {
-  background: rgba(34, 211, 238, 0.12);
-  color: #22d3ee;
-}
-
-.crm-drawer__nav {
+/* Navigation */
+.app-nav {
   flex: 1 1 auto;
+  min-height: 0;
+  padding: 2px 10px 12px;
   overflow-y: auto;
-  /* overscroll-behavior: contain; */
-  padding: 0.5rem;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgba(0, 173, 181, 0.35) transparent;
+  scrollbar-color: transparent transparent;
 }
 
-.crm-drawer__group {
-  margin-bottom: 0.25rem;
+.app-nav:hover {
+  scrollbar-color: var(--app-fill-strong) transparent;
 }
 
-.crm-drawer__group-trigger {
+.app-nav__group + .app-nav__group {
+  margin-top: 18px;
+}
+
+.app-nav__group-label {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  padding: 0.625rem 0.75rem;
-  border: none;
-  border-radius: 12px;
-  background: transparent;
-  font-size: 0.8125rem;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding-inline: 8px;
+  font-size: 10.5px;
   font-weight: 600;
-  color: #475569;
-  text-align: start;
-  cursor: pointer;
-  outline: none;
-  -webkit-tap-highlight-color: transparent;
-  transition: all 0.18s ease;
+  line-height: 1;
+  color: var(--app-tertiary);
+  white-space: nowrap;
 }
 
-.crm-drawer__group-trigger:hover {
-  background: rgba(0, 173, 181, 0.07);
-  color: #0f766e;
+.app-nav__group-label::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--app-hairline);
 }
 
-.crm-drawer__group-trigger--active {
-  background: linear-gradient(90deg, rgba(0, 173, 181, 0.12), rgba(0, 173, 181, 0.04));
-  color: #00838f;
-}
-
-.crm-drawer__group-trigger:focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 173, 181, 0.5);
-}
-
-.crm-drawer__group-icon {
+.app-nav__list {
   display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.app-nav__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--app-label);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  transition:
+    background 0.15s var(--app-ease),
+    color 0.15s var(--app-ease),
+    box-shadow 0.15s var(--app-ease);
+}
+
+.app-nav__item:hover {
+  background: var(--app-fill);
+}
+
+.app-nav__item.is-active {
+  background: var(--app-accent);
+  color: #fff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 6px 16px -8px rgba(0, 122, 255, 0.55);
+}
+
+.dark .app-nav__item.is-active {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 6px 16px -8px rgba(0, 0, 0, 0.8);
+}
+
+.app-nav__icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--app-secondary);
+  transition: color 0.15s var(--app-ease);
+}
+
+.app-nav__item:hover .app-nav__icon {
+  color: var(--app-label);
+}
+
+.app-nav__item.is-active .app-nav__icon {
+  color: #fff;
+}
+
+.app-nav__icon svg {
+  width: 16px !important;
+  height: 16px !important;
+  fill: currentColor;
+}
+
+.app-nav__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-nav__rail {
+  position: relative;
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 2px auto;
+  border-radius: 11px;
+  color: var(--app-secondary);
+  transition:
+    background 0.15s var(--app-ease),
+    color 0.15s var(--app-ease);
+}
+
+.app-nav__rail:hover {
+  background: var(--app-fill);
+  color: var(--app-label);
+}
+
+.app-nav__rail.is-current {
+  background: var(--app-accent);
+  color: #fff;
+}
+
+/* The icon component's root element IS the <svg>, so the class lands on
+   the svg itself — size it directly instead of looking for a descendant. */
+.app-nav__rail-icon {
+  width: 19px !important;
+  height: 19px !important;
+  fill: currentColor;
+}
+
+/* Footer */
+.app-sidebar__foot {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-top: 1px solid var(--app-hairline);
+}
+
+.app-user {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 9px;
+  transition: background 0.15s var(--app-ease);
+}
+
+.app-user:hover {
+  background: var(--app-fill);
+}
+
+.app-user__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-user__name {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--app-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-user__role {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--app-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-user__logout {
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: 30px;
   height: 30px;
-  flex-shrink: 0;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.04);
-  color: #64748b;
-  transition: all 0.18s ease;
-}
-
-.crm-drawer__group-trigger--active .crm-drawer__group-icon {
-  background: rgba(0, 173, 181, 0.14);
-  color: #5f8feb;
-}
-
-.crm-drawer__chevron {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  color: #94a3b8;
-  transition: transform 0.28s ease;
-}
-
-.crm-drawer__group--open .crm-drawer__chevron {
-  transform: rotate(180deg);
-}
-
-.crm-drawer__group-body {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 0.32s ease;
-}
-
-.crm-drawer__group--open .crm-drawer__group-body {
-  grid-template-rows: 1fr;
-}
-
-.crm-drawer__group-body-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0.1rem 0.375rem;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.crm-drawer__item {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.55rem 0.75rem;
-  border-radius: 10px;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: #4b5563;
-  text-decoration: none;
-  outline: none;
-  transition: all 0.15s ease;
-}
-
-.crm-drawer__item:hover {
-  background: rgba(0, 173, 181, 0.06);
-  color: #0f766e;
-}
-
-.crm-drawer__item--active {
-  background: rgba(0, 173, 181, 0.1);
-  color: #00838f;
-  font-weight: 600;
-}
-
-.crm-drawer__item:focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 173, 181, 0.5);
-}
-
-.crm-drawer__item-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.03);
-  color: #94a3b8;
-  transition: all 0.15s ease;
+  color: var(--app-tertiary);
+  transition:
+    background 0.15s var(--app-ease),
+    color 0.15s var(--app-ease);
 }
 
-.crm-drawer__item--active .crm-drawer__item-icon {
-  background: rgba(0, 173, 181, 0.14);
-  color: #5f8feb;
+.app-user__logout:hover {
+  background: var(--app-red-tint);
+  color: var(--app-red);
 }
 
-:global(.dark) .crm-drawer__group-trigger {
-  color: #94a3b8;
+.app-user__logout svg {
+  width: 15px !important;
+  height: 15px !important;
+  fill: currentColor;
 }
 
-:global(.dark) .crm-drawer__group-trigger:hover {
-  background: rgba(0, 173, 181, 0.1);
-  color: #22d3ee;
-}
-
-:global(.dark) .crm-drawer__group-trigger--active {
-  background: linear-gradient(90deg, rgba(0, 173, 181, 0.16), rgba(0, 173, 181, 0.06));
-  color: #22d3ee;
-}
-
-:global(.dark) .crm-drawer__group-icon {
-  background: rgba(255, 255, 255, 0.06);
-  color: #94a3b8;
-}
-
-:global(.dark) .crm-drawer__group-trigger--active .crm-drawer__group-icon {
-  background: rgba(0, 173, 181, 0.18);
-  color: #22d3ee;
-}
-
-:global(.dark) .crm-drawer__chevron {
-  color: #64748b;
-}
-
-:global(.dark) .crm-drawer__item {
-  color: #cbd5e1;
-}
-
-:global(.dark) .crm-drawer__item:hover {
-  background: rgba(0, 173, 181, 0.1);
-  color: #22d3ee;
-}
-
-:global(.dark) .crm-drawer__item--active {
-  background: rgba(0, 173, 181, 0.14);
-  color: #22d3ee;
-}
-
-:global(.dark) .crm-drawer__item-icon {
-  background: rgba(255, 255, 255, 0.06);
-  color: #94a3b8;
-}
-
-:global(.dark) .crm-drawer__item--active .crm-drawer__item-icon {
-  background: rgba(0, 173, 181, 0.18);
-  color: #22d3ee;
-}
-
-.crm-drawer__foot {
-  padding: 0.75rem 0.875rem 1rem;
-  border-top: 1px solid rgba(15, 23, 42, 0.07);
-}
-
-:global(.dark) .crm-drawer__foot {
-  border-top-color: rgba(255, 255, 255, 0.08);
-}
-
-.crm-drawer__user {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  padding: 0.5rem 0.25rem 0.75rem;
-}
-
-.crm-drawer__avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #5f8feb, #0ea5e9);
-  color: white;
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-
-.crm-drawer__user-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.crm-drawer__user-name {
-  font-size: 0.8125rem;
+.app-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #4da3ff, #007aff);
+  color: #fff;
   font-weight: 600;
-  color: #1e293b;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  letter-spacing: 0;
 }
 
-.dark .crm-drawer__user-name {
-  color: #adb3be;
+.dark .app-avatar {
+  background: linear-gradient(180deg, #2f95ff, #0060df);
 }
 
-
-:global(.dark) .crm-drawer__user-name {
-  color: #e2e8f0;
+.app-avatar--sm {
+  width: 30px;
+  height: 30px;
+  font-size: 11px;
 }
 
-.crm-drawer__user-role {
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: #5f8feb;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.app-avatar--md {
+  width: 32px;
+  height: 32px;
+  font-size: 11px;
 }
 
-:global(.dark) .crm-drawer__user-role {
-  color: #22d3ee;
-}
-
-.crm-drawer__actions {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding-top: 0.625rem;
-  border-top: 1px solid rgba(15, 23, 42, 0.07);
-}
-
-:global(.dark) .crm-drawer__actions {
-  border-top-color: rgba(255, 255, 255, 0.07);
-}
-
-.crm-drawer__icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 12px;
-  background: transparent;
-  color: #64748b;
-  cursor: pointer;
-  outline: none;
-  transition: all 0.18s ease;
-}
-
-.crm-drawer__icon-btn:hover {
-  background: rgba(0, 173, 181, 0.08);
-  color: #0f766e;
-}
-
-.crm-drawer__icon-btn:focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 173, 181, 0.5);
-}
-
-:global(.dark) .crm-drawer__icon-btn {
-  color: #94a3b8;
-}
-
-:global(.dark) .crm-drawer__icon-btn:hover {
-  background: rgba(34, 211, 238, 0.1);
-  color: #22d3ee;
-}
-
-.crm-drawer__logout {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  margin-inline-start: auto;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid rgba(239, 68, 68, 0.25);
-  border-radius: 10px;
-  background: rgba(239, 68, 68, 0.06);
-  color: #dc2626;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-  outline: none;
-  white-space: nowrap;
-  transition: all 0.18s ease;
-}
-
-.crm-drawer__logout:hover {
-  background: rgba(239, 68, 68, 0.12);
-}
-
-.crm-drawer__logout:focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(239, 68, 68, 0.5);
-}
-
-:global(.dark) .crm-drawer__logout {
-  border-color: rgba(248, 113, 113, 0.3);
-  background: rgba(239, 68, 68, 0.12);
-  color: #f87171;
-}
-
-:global(.dark) .crm-drawer__logout:hover {
-  background: rgba(239, 68, 68, 0.18);
-}
-
-/* ── Responsive ───────────────────────────────────────────── */
-
-@media (max-width: 1279px) {
-  .crm-header__inner {
-    flex-wrap: nowrap;
-  }
-
-  /* Pill navigation is replaced by the side drawer on mobile / tablet */
-  .crm-nav {
-    display: none;
-  }
-}
-
-@media (min-width: 1280px) {
-  .crm-nav-toggle {
-    display: none;
-  }
-}
-
-@media (max-width: 767px) {
-  .crm-header__inner {
-    padding: 0.625rem 0.875rem;
-    gap: 0.5rem;
-    flex-wrap: nowrap;
-    overflow: hidden;
-  }
-
-  .crm-brand {
-    flex-shrink: 1;
-    min-width: 0;
-  }
-
-  .crm-brand__logo {
-    width: 36px;
-    height: 36px;
-  }
-
-  .crm-brand__name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .crm-brand__sub {
+/* Rail */
+@media (min-width: 1024px) {
+  .app-sidebar__close {
     display: none;
   }
 
-  .crm-header__center {
+  .app-sidebar__collapse {
+    display: inline-flex;
+  }
+
+  .app.is-rail .app-sidebar__head {
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 10px 6px;
+  }
+
+  .app.is-rail .app-brand {
+    flex: 0 0 auto;
+  }
+
+  .app.is-rail .app-brand__text {
     display: none;
   }
 
-  .crm-user-chip__meta {
+  .app.is-rail .app-nav {
+    padding-inline: 8px;
+  }
+
+  .app.is-rail .app-nav__group-label,
+  .app.is-rail .app-nav__list {
     display: none;
   }
 
-  .crm-divider {
+  .app.is-rail .app-nav__rail {
+    display: grid;
+  }
+
+  .app.is-rail .app-nav__group + .app-nav__group {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--app-hairline);
+  }
+
+  .app.is-rail .app-sidebar__foot {
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 8px;
+  }
+
+  .app.is-rail .app-user {
+    flex: 0 0 auto;
+    justify-content: center;
+    padding: 2px;
+  }
+
+  .app.is-rail .app-user:hover {
+    background: transparent;
+  }
+
+  .app.is-rail .app-user__text {
     display: none;
   }
 
-  /* On phones keep the header to a single compact row: theme / language /
-     logout are already available inside the drawer, so hide them here. */
-  .crm-icon-btn--theme,
-  .crm-lang,
-  .crm-icon-btn--logout {
-    display: none;
-  }
-}
-
-/* Small phones */
-@media (max-width: 420px) {
-  .crm-header__inner {
-    padding: 0.5rem 0.625rem;
-    gap: 0.375rem;
-  }
-
-  .crm-brand__logo {
+  .app.is-rail .app-user__logout {
     width: 32px;
     height: 32px;
   }
+}
 
-  .crm-icon-btn {
-    width: 38px;
-    height: 38px;
-  }
+/* ═══════════════════════════════════════════════════════════════
+   MAIN + TOOLBAR
+   ═══════════════════════════════════════════════════════════════ */
+.app-main {
+  position: relative;
+  min-height: 100dvh;
+  padding-inline: 8px;
+  transition: padding-inline-start 0.34s var(--app-ease);
+}
 
-  .crm-brand__name {
-    font-size: 0.875rem;
-  }
-
-  .crm-drawer {
-    width: 100% !important;
-    max-width: 100vw;
+@media (min-width: 1024px) {
+  .app-main {
+    padding-inline-start: calc(var(--app-sidebar-w) + var(--app-gap) * 2);
+    padding-inline-end: var(--app-gap);
   }
 }
 
-/* TV screens */
-@media (min-width: 1536px) {
-  .crm-header__inner {
-    padding: 1rem 2rem;
-  }
+.app-toolbar-slot {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding-block: 8px 6px;
+  background: var(--app-bg);
+}
 
-  .crm-brand__logo {
-    width: 48px;
-    height: 48px;
-  }
-
-  .crm-nav {
-    flex: 1 1 auto;
-    justify-content: center;
-    margin-inline: 2rem;
-  }
-
-  .crm-nav__trigger {
-    padding: 0.9rem 1.5rem;
-    font-size: 0.9rem;
-  }
-
-  .crm-nav__dropdown {
-    min-width: 280px;
-  }
-
-  .crm-icon-btn {
-    width: 44px;
-    height: 44px;
+@media (min-width: 1024px) {
+  .app-toolbar-slot {
+    padding-block: var(--app-gap) 8px;
   }
 }
 
-/* 4K TVs */
-@media (min-width: 2560px) {
-  .crm-header__inner {
-    padding: 1.25rem 3rem;
-  }
+.app-toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 1440px;
+  height: 48px;
+  margin-inline: auto;
+  padding-inline: 8px;
+  border: 1px solid var(--app-hairline);
+  border-radius: 13px;
+  background: var(--app-material-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  transition:
+    border-color 0.2s var(--app-ease),
+    box-shadow 0.2s var(--app-ease);
+}
 
-  .crm-brand__logo {
-    width: 54px;
-    height: 54px;
-  }
+/* Material top highlight, as on Apple translucent surfaces */
+.app-sidebar::before,
+.app-toolbar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  pointer-events: none;
+}
 
-  .crm-nav__trigger {
-    padding: 1rem 1.75rem;
-    font-size: 1rem;
-  }
+.dark .app-sidebar::before,
+.dark .app-toolbar::before {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+}
 
-  .crm-nav__dropdown {
-    min-width: 300px;
+.app-toolbar.is-scrolled {
+  border-color: var(--app-hairline-strong);
+  box-shadow:
+    0 10px 28px -18px rgba(0, 0, 0, 0.2),
+    0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+@media (min-width: 1024px) {
+  .app-toolbar {
+    height: var(--app-toolbar-h);
+    padding-inline: 10px;
+    border-radius: 14px;
   }
 }
 
-/* ── Reduced motion ───────────────────────────────────────── */
+.app-toolbar__start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.app-toolbar__menu {
+  display: inline-flex;
+}
+
+@media (min-width: 1024px) {
+  .app-toolbar__menu {
+    display: none;
+  }
+}
+
+.app-toolbar__group-icon {
+  display: none;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--app-accent-tint);
+  color: var(--app-accent);
+}
+
+.app-toolbar__group-icon svg {
+  width: 15px !important;
+  height: 15px !important;
+  fill: currentColor;
+}
+
+@media (min-width: 640px) {
+  .app-toolbar__group-icon {
+    display: grid;
+  }
+}
+
+.app-toolbar__title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.app-toolbar__eyebrow {
+  display: none;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--app-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 640px) {
+  .app-toolbar__eyebrow {
+    display: block;
+  }
+}
+
+.app-toolbar__page {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--app-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-toolbar__end {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Icon buttons */
+.app-iconbtn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--app-secondary);
+  transition:
+    background 0.14s var(--app-ease),
+    color 0.14s var(--app-ease);
+}
+
+.app-iconbtn:hover,
+.app-iconbtn[aria-expanded='true'] {
+  background: var(--app-fill);
+  color: var(--app-label);
+}
+
+.app-iconbtn svg {
+  width: 16px !important;
+  height: 16px !important;
+  fill: currentColor;
+}
+
+.app-toolbar__search-mobile {
+  display: inline-flex;
+}
+
+@media (min-width: 768px) {
+  .app-toolbar__search-mobile {
+    display: none;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .app-toolbar__notifications {
+    display: none;
+  }
+}
+
+/* Search field */
+.app-searchfield {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  width: 220px;
+  height: 30px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  background: var(--app-fill);
+  color: var(--app-secondary);
+  font-size: 12px;
+  text-align: start;
+  transition: background 0.14s var(--app-ease);
+}
+
+.app-searchfield:hover {
+  background: var(--app-fill-strong);
+}
+
+.app-searchfield svg {
+  fill: currentColor;
+}
+
+.app-searchfield__icon {
+  width: 14px !important;
+  height: 14px !important;
+  flex: 0 0 auto;
+}
+
+.app-searchfield__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-searchfield__kbd {
+  flex: 0 0 auto;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--app-bg) 60%, transparent);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--app-tertiary);
+}
+
+@media (min-width: 768px) {
+  .app-searchfield {
+    display: inline-flex;
+  }
+}
+
+/* Account */
+.app-account {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-inline-start: 2px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #4da3ff, #007aff);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  transition: transform 0.16s var(--app-ease);
+}
+
+.dark .app-account {
+  background: linear-gradient(180deg, #2f95ff, #0060df);
+}
+
+.app-account:hover {
+  transform: scale(1.05);
+}
+
+/* Popovers */
+.app-pop {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.app-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 90;
+  padding: 6px;
+  border: 1px solid var(--app-hairline);
+  border-radius: 12px;
+  background: var(--app-material-strong);
+  box-shadow:
+    0 20px 50px -20px rgba(0, 0, 0, 0.3),
+    0 2px 8px rgba(0, 0, 0, 0.06);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+}
+
+.app-popover--lang {
+  width: 180px;
+}
+
+.app-popover--notifications {
+  width: min(280px, calc(100vw - 16px));
+}
+
+.app-popover--account {
+  width: 220px;
+}
+
+.app-popover__label {
+  padding: 6px 8px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--app-tertiary);
+}
+
+.app-popover__header {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--app-hairline);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-label);
+}
+
+.app-popover__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding-inline: 8px;
+  border-radius: 7px;
+  color: var(--app-label);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: start;
+  transition:
+    background 0.14s var(--app-ease),
+    color 0.14s var(--app-ease);
+}
+
+.app-popover__item:hover {
+  background: var(--app-fill);
+}
+
+.app-popover__item--active {
+  background: var(--app-accent-tint);
+  color: var(--app-accent);
+}
+
+.app-popover__item--danger {
+  color: var(--app-red);
+}
+
+.app-popover__item--danger:hover {
+  background: var(--app-red-tint);
+  color: var(--app-red);
+}
+
+.app-popover__icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--app-secondary);
+}
+
+.app-popover__item--danger .app-popover__icon {
+  color: var(--app-red);
+}
+
+.app-popover__icon svg {
+  width: 15px !important;
+  height: 15px !important;
+  fill: currentColor;
+}
+
+.app-popover__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-popover__check {
+  flex: 0 0 auto;
+  color: var(--app-accent);
+}
+
+.app-popover__sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--app-hairline);
+}
+
+.app-popover__identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 8px;
+}
+
+.app-popover__identity-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-popover__identity-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-popover__identity-sub {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--app-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-lang__flag {
+  flex: 0 0 auto;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Empty state (notifications / search) */
+.app-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px 16px;
+  text-align: center;
+}
+
+.app-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--app-accent-tint);
+  color: var(--app-accent);
+}
+
+.app-empty__icon svg {
+  width: 16px !important;
+  height: 16px !important;
+  fill: currentColor;
+}
+
+.app-empty__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-label);
+}
+
+.app-empty__desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--app-secondary);
+}
+
+.app-empty__link {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-accent);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SPOTLIGHT
+   ═══════════════════════════════════════════════════════════════ */
+.app-spotlight {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16vh 16px 16px;
+  background: rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.dark .app-spotlight {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.app-spotlight__panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 620px;
+  max-height: 70vh;
+  overflow: hidden;
+  border: 1px solid var(--app-hairline);
+  border-radius: 16px;
+  background: var(--app-material-strong);
+  box-shadow:
+    0 30px 80px -30px rgba(0, 0, 0, 0.5),
+    0 2px 8px rgba(0, 0, 0, 0.08);
+  backdrop-filter: saturate(180%) blur(30px);
+  -webkit-backdrop-filter: saturate(180%) blur(30px);
+}
+
+.app-spotlight__field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 54px;
+  padding-inline: 16px;
+  border-bottom: 1px solid var(--app-hairline);
+}
+
+.app-spotlight__icon {
+  width: 18px !important;
+  height: 18px !important;
+  flex: 0 0 auto;
+  fill: currentColor;
+  color: var(--app-secondary);
+}
+
+.app-spotlight__field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--app-label);
+  font-family: inherit;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
+.app-spotlight__field input::placeholder {
+  color: var(--app-tertiary);
+}
+
+.app-spotlight__esc {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--app-fill);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--app-tertiary);
+}
+
+.app-spotlight__results {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-fill-strong) transparent;
+}
+
+.app-spotlight__hint {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--app-tertiary);
+}
+
+.app-spotlight__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  text-align: start;
+  transition: background 0.12s var(--app-ease);
+}
+
+.app-spotlight__item:hover,
+.app-spotlight__item.is-active {
+  background: var(--app-accent-tint);
+}
+
+.app-spotlight__item-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--app-fill);
+  color: var(--app-secondary);
+}
+
+.app-spotlight__item.is-active .app-spotlight__item-icon {
+  background: var(--app-accent);
+  color: #fff;
+}
+
+.app-spotlight__item-icon svg {
+  width: 13px !important;
+  height: 13px !important;
+  fill: currentColor;
+}
+
+.app-spotlight__item-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.app-spotlight__item-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--app-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-spotlight__item-group {
+  font-size: 11px;
+  color: var(--app-secondary);
+}
+
+.app-spotlight__item-arrow {
+  flex: 0 0 auto;
+  color: var(--app-accent);
+  opacity: 0;
+  transition: opacity 0.12s var(--app-ease);
+}
+
+.app-spotlight__item.is-active .app-spotlight__item-arrow {
+  opacity: 1;
+}
+
+.app-spotlight__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.app-spotlight__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--app-hairline);
+  font-size: 11px;
+  color: var(--app-secondary);
+}
+
+.app-spotlight__hintkey {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.app-spotlight__foot kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 4px;
+  border-radius: 4px;
+  background: var(--app-fill);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--app-secondary);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CONTENT
+   ═══════════════════════════════════════════════════════════════ */
+.app-content {
+  min-height: calc(100dvh - 72px);
+  outline: none;
+}
+
+.app-content__inner {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+
+.app-content__inner :deep(.crm-page) {
+  min-height: calc(100dvh - 72px);
+}
+
+/* Page control decks are sticky; dock them flush below the shell toolbar
+   (48px + slot padding = 62px mobile / 72px desktop). */
+.app-content :deep(.asa-toolbar) {
+  top: 62px !important;
+}
+
+@media (min-width: 1024px) {
+  .app-content :deep(.asa-toolbar) {
+    top: 72px !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SCRIM + FOCUS
+   ═══════════════════════════════════════════════════════════════ */
+.app-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  visibility: hidden;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition:
+    opacity 0.28s var(--app-ease),
+    visibility 0.28s;
+}
+
+.app-scrim.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (min-width: 1024px) {
+  .app-scrim {
+    display: none;
+  }
+}
+
+.app-skip:focus-visible,
+.app-brand:focus-visible,
+.app-sidebar__close:focus-visible,
+.app-sidebar__collapse:focus-visible,
+.app-nav__item:focus-visible,
+.app-nav__rail:focus-visible,
+.app-user:focus-visible,
+.app-user__logout:focus-visible,
+.app-iconbtn:focus-visible,
+.app-searchfield:focus-visible,
+.app-account:focus-visible,
+.app-popover__item:focus-visible,
+.app-spotlight__item:focus-visible,
+.app-empty__link:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   TRANSITIONS
+   ═══════════════════════════════════════════════════════════════ */
+.app-fade-enter-active,
+.app-fade-leave-active {
+  transition: opacity 0.2s var(--app-ease);
+}
+
+.app-fade-enter-from,
+.app-fade-leave-to {
+  opacity: 0;
+}
+
+.app-pop-enter-active,
+.app-pop-leave-active {
+  transform-origin: top;
+  transition:
+    opacity 0.16s var(--app-ease),
+    transform 0.16s var(--app-ease);
+}
+
+.app-pop-enter-from,
+.app-pop-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RESPONSIVE + MOTION
+   ═══════════════════════════════════════════════════════════════ */
+@media (max-width: 767.98px) {
+  .app-spotlight {
+    padding: 8vh 12px 12px;
+  }
+
+  .app-spotlight__panel {
+    max-height: 80vh;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .app-toolbar__title {
+    max-width: 46vw;
+  }
+}
+
+/* Keep the help launcher clear of the RTL sidebar */
+@media (min-width: 1024px) {
+  :global(html[dir='rtl'] .help-launcher) {
+    right: var(--app-sidebar-w, 0px);
+    transition: right 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+/* Hide the floating help launcher while the mobile drawer is open */
+:global(body.app-nav-open .help-launcher) {
+  opacity: 0;
+  pointer-events: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
-
-  .crm-header__inner,
-  .crm-nav__trigger,
-  .crm-nav__item,
-  .crm-nav__dropdown,
-  .dash-orb {
+  .app-sidebar,
+  .app-main,
+  .app-boot__bar span,
+  .app-fade-enter-active,
+  .app-fade-leave-active,
+  .app-pop-enter-active,
+  .app-pop-leave-active {
+    transition: none !important;
     animation: none !important;
-    transition: none !important;
-  }
-
-  .dropdown-enter-active,
-  .dropdown-leave-active,
-  .fade-enter-active,
-  .fade-leave-active {
-    transition: none !important;
   }
 }
 </style>

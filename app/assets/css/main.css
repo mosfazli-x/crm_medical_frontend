@@ -10,14 +10,16 @@
 }
 
 html {
-  overflow-x: hidden;
+  /* `clip` instead of `hidden`: hidden makes the element a scroll
+     container, which breaks `position: sticky` descendants. */
+  overflow-x: clip;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   scroll-behavior: smooth;
 }
 
 body {
-  overflow-x: hidden;
+  overflow-x: clip;
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: var(--leading-normal);

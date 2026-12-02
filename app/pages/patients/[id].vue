@@ -177,7 +177,7 @@
           :patient-name="record.identity.fullName"
         />
 
-        <LabResultsSection v-else-if="activeSection === 'tests'" ref="labRef" :patient-id="patientId" />
+        <LabResultsSection v-else-if="activeSection === 'tests'" :patient-id="patientId" />
 
         <RecordProfile
           v-else-if="activeSection === 'profile'"
@@ -213,11 +213,10 @@
           @timeline="go('timeline')"
         />
 
-        <RecordDocuments
+        <LabDocumentsSection
           v-else-if="activeSection === 'documents'"
-          :record="record"
+          ref="docsRef"
           :patient-id="patientId"
-          @upload="openLabDocuments"
         />
 
         <RecordConsents v-else-if="activeSection === 'consents'" :record="record" />
@@ -329,7 +328,7 @@ import RecordReproductive from '~/components/patient/record/RecordReproductive.v
 import RecordScreenings from '~/components/patient/record/RecordScreenings.vue'
 import RecordVaccinations from '~/components/patient/record/RecordVaccinations.vue'
 import RecordVisits from '~/components/patient/record/RecordVisits.vue'
-import RecordDocuments from '~/components/patient/record/RecordDocuments.vue'
+import LabDocumentsSection from '~/components/lab/LabDocumentsSection.vue'
 import RecordConsents from '~/components/patient/record/RecordConsents.vue'
 
 type SectionKey =
@@ -393,7 +392,7 @@ watch(patientId, (newId) => {
 const loadError = computed(() => profileError.value)
 const refreshing = ref(false)
 
-const labRef = ref<{ openDocuments: () => void } | null>(null)
+const docsRef = ref<{ openUpload: () => void } | null>(null)
 const feedRef = ref<{ openNote: () => void; refresh: () => Promise<void> } | null>(null)
 
 // ─── Section navigation ───
@@ -538,11 +537,11 @@ async function addNote() {
 }
 
 async function openLabDocuments() {
-  if (activeSection.value !== 'tests') {
-    go('tests')
+  if (activeSection.value !== 'documents') {
+    go('documents')
     await nextTick()
   }
-  labRef.value?.openDocuments()
+  docsRef.value?.openUpload()
 }
 
 async function refreshAll() {

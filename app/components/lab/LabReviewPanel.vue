@@ -1,34 +1,68 @@
 <template>
-  <section class="asa-card lab-panel" :aria-label="t('labResults.sectionTitle')">
+  <section class="asa-card lab-panel" :aria-label="mode === 'documents' ? t('patientRecord.panel.documents') : t('labResults.sectionTitle')">
     <!-- ─── Header ─── -->
     <header class="lab-head">
       <div class="lab-head__copy">
-        <span class="lab-head__icon" aria-hidden="true">
-          <Microscope class="w-4! h-4! fill-current" />
+        <span class="lab-head__icon" :class="{ 'lab-head__icon--docs': mode === 'documents' }" aria-hidden="true">
+          <FolderOpen v-if="mode === 'documents'" class="w-4! h-4! fill-current" />
+          <Microscope v-else class="w-4! h-4! fill-current" />
         </span>
         <div class="min-w-0">
           <div class="lab-head__titleline">
-            <h2 class="lab-head__title">{{ t('labResults.sectionTitle') }}</h2>
-            <span class="asa-pill asa-pill--teal">
-              {{ t('labResults.resultsCount', { count: toPersianNum(results.length) }) }}
-            </span>
-            <span v-if="abnormalTotal" class="asa-pill asa-pill--rose">
-              {{ t('labResults.abnormalCount', { count: toPersianNum(abnormalTotal) }) }}
-            </span>
+            <h2 class="lab-head__title">
+              {{ mode === 'documents' ? t('patientRecord.panel.documents') : t('labResults.sectionTitle') }}
+            </h2>
+            <template v-if="mode === 'documents'">
+              <span class="asa-pill asa-pill--teal">
+                {{ t('labResults.documentsCount', { count: toPersianNum(documents.length) }) }}
+              </span>
+            </template>
+            <template v-else>
+              <span class="asa-pill asa-pill--teal">
+                {{ t('labResults.resultsCount', { count: toPersianNum(results.length) }) }}
+              </span>
+              <span v-if="abnormalTotal" class="asa-pill asa-pill--rose">
+                {{ t('labResults.abnormalCount', { count: toPersianNum(abnormalTotal) }) }}
+              </span>
+            </template>
           </div>
           <p class="lab-head__sub">
-            {{ t('labResults.summary', { count: toPersianNum(results.length), abnormal: toPersianNum(abnormalTotal) }) }}
+            <template v-if="mode === 'documents'">
+              {{ t('patientRecord.panel.documentsDesc') }}
+            </template>
+            <template v-else>
+              {{ t('labResults.summary', { count: toPersianNum(results.length), abnormal: toPersianNum(abnormalTotal) }) }}
+            </template>
           </p>
         </div>
       </div>
 
       <div class="lab-head__actions">
-        <button type="button" class="asa-btn asa-btn--ghost asa-btn--sm" @click="showDocuments">
+        <button
+          v-if="showDocs && showResults"
+          type="button"
+          class="asa-btn asa-btn--ghost asa-btn--sm"
+          @click="showDocuments"
+        >
           <FolderOpen class="w-4! h-4! fill-current" />
           <span class="lab-hide-sm">{{ t('labResults.tabDocuments') }}</span>
           <span class="lab-head__count">{{ toPersianNum(documents.length) }}</span>
         </button>
-        <button type="button" class="asa-btn asa-btn--primary asa-btn--sm" @click="emit('add-result')">
+        <button
+          v-if="mode === 'documents'"
+          type="button"
+          class="asa-btn asa-btn--primary asa-btn--sm"
+          @click="emit('add-document')"
+        >
+          <v-icon size="16">mdi-upload</v-icon>
+          {{ t('labResults.uploadNewDocument') }}
+        </button>
+        <button
+          v-else
+          type="button"
+          class="asa-btn asa-btn--primary asa-btn--sm"
+          @click="emit('add-result')"
+        >
           <Plus class="w-4! h-4! fill-current" />
           {{ t('labResults.addLabResult') }}
         </button>
@@ -37,14 +71,14 @@
 
     <!-- ─── Tabs + search + view toggle ─── -->
     <div class="lab-toolbar">
-      <div class="lab-tabs" role="tablist" :aria-label="t('labResults.sectionTitle')">
+      <div v-if="mode === 'all'" class="lab-tabs" role="tablist" :aria-label="t('labResults.sectionTitle')">
         <button
           type="button"
           role="tab"
           class="lab-tab"
           :class="{ 'lab-tab--on': activeTab === 'results' }"
           :aria-selected="activeTab === 'results'"
-          @click="activeTab = 'results'"
+          @click="tab = 'results'"
         >
           <Microscope class="w-3.5! h-3.5! fill-current" />
           {{ t('labResults.tabResults') }}
@@ -56,7 +90,7 @@
           class="lab-tab"
           :class="{ 'lab-tab--on': activeTab === 'documents' }"
           :aria-selected="activeTab === 'documents'"
-          @click="activeTab = 'documents'"
+          @click="tab = 'documents'"
         >
           <FolderOpen class="w-3.5! h-3.5! fill-current" />
           {{ t('labResults.tabDocuments') }}
@@ -70,8 +104,8 @@
           v-model="query"
           type="search"
           class="lab-search__input"
-          :placeholder="t('labResults.searchTests')"
-          :aria-label="t('labResults.searchTests')"
+          :placeholder="mode === 'documents' ? t('labResults.searchDocuments') : t('labResults.searchTests')"
+          :aria-label="mode === 'documents' ? t('labResults.searchDocuments') : t('labResults.searchTests')"
         >
         <button
           v-if="query"
@@ -84,7 +118,7 @@
         </button>
       </label>
 
-      <div v-if="activeTab === 'results'" class="lab-seg" role="group" :aria-label="t('labResults.tabResults')">
+      <div v-if="showResults && activeTab === 'results'" class="lab-seg" role="group" :aria-label="t('labResults.tabResults')">
         <button
           type="button"
           class="lab-seg__btn"
@@ -107,7 +141,7 @@
     </div>
 
     <!-- ─── Category filter chips ─── -->
-    <div v-if="activeTab === 'results'" class="lab-chips" role="group" :aria-label="t('labResults.categories.all')">
+    <div v-if="showResults && activeTab === 'results'" class="lab-chips" role="group" :aria-label="t('labResults.categories.all')">
       <button
         v-for="chip in categoryChips"
         :key="chip.key"
@@ -522,23 +556,26 @@ interface AttachmentDoc {
   extractionStatus?: string | null
 }
 
-const props = defineProps<{
-  results: LabResultRow[]
-  documents: AttachmentDoc[]
+const props = withDefaults(defineProps<{
+  results?: LabResultRow[]
+  documents?: AttachmentDoc[]
   patientId?: string
   loading?: boolean
   loadingDocs?: boolean
-}>()
+  mode?: 'all' | 'results' | 'documents'
+}>(), {
+  results: () => [],
+  documents: () => [],
+  patientId: '',
+  loading: false,
+  loadingDocs: false,
+  mode: 'all',
+})
 
 const emit = defineEmits<{
-  (e: 'add-result'): void
-  (e: 'add-document'): void
-  (e: 'trend', row: LabResultRow): void
-  (e: 'remove', row: LabResultRow): void
-  (e: 'view', doc: AttachmentDoc): void
-  (e: 'download', doc: AttachmentDoc): void
-  (e: 'remove-document', doc: AttachmentDoc): void
-  (e: 'extract', doc: AttachmentDoc): void
+  (e: 'add-result' | 'add-document'): void
+  (e: 'trend' | 'remove', row: LabResultRow): void
+  (e: 'view' | 'download' | 'remove-document' | 'extract', doc: AttachmentDoc): void
 }>()
 
 const { t } = useI18n()
@@ -548,7 +585,16 @@ const apiBase = useRuntimeConfig().public.apiBase
 
 type Status = 'normal' | 'low' | 'high' | 'abnormal' | 'unknown'
 
-const activeTab = ref<'results' | 'documents'>('results')
+const showResults = computed(() => props.mode !== 'documents')
+const showDocs = computed(() => props.mode !== 'results')
+
+const tab = ref<'results' | 'documents'>('results')
+const activeTab = computed<'results' | 'documents'>(() => {
+  if (props.mode === 'documents') return 'documents'
+  if (props.mode === 'results') return 'results'
+  return tab.value
+})
+
 const latestOnly = ref(true)
 const query = ref('')
 const categoryFilter = ref('all')
@@ -794,7 +840,7 @@ function resetFilters() {
 }
 
 function showDocuments() {
-  activeTab.value = 'documents'
+  tab.value = 'documents'
   query.value = ''
 }
 
@@ -1026,7 +1072,7 @@ watch(categoryChips, (chips) => {
   }
 })
 
-defineExpose({ showDocuments, showResults: () => (activeTab.value = 'results') })
+defineExpose({ showDocuments, showResults: () => (tab.value = 'results') })
 </script>
 
 <style scoped>
@@ -1066,6 +1112,11 @@ defineExpose({ showDocuments, showResults: () => (activeTab.value = 'results') }
   border-radius: 0.75rem;
   background: var(--asa-indigo-soft);
   color: var(--asa-indigo);
+}
+
+.lab-head__icon--docs {
+  background: var(--asa-amber-soft);
+  color: var(--asa-amber);
 }
 
 .lab-head__titleline {
