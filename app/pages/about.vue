@@ -207,7 +207,7 @@
                 <div>
                   <span class="!mb-3 !block !text-[0.6rem] !tracking-[0.28em] text-[#B8BDC5]/50 !uppercase">{{
                       t('aboutPage.visit.contact.phoneLabel') }}</span>
-                  <a href="tel:+982188004120"
+                  <a href="tel:+989379412491"
                     class="!text-3xl !font-light text-[#EEEEEE] !transition-colors !duration-700 hover:text-[#5f8feb] lg:!text-4xl">{{
                       t('aboutPage.visit.contact.phone') }}</a>
                 </div>
@@ -225,7 +225,7 @@
                 <div>
                   <span class="!mb-3 !block !text-[0.6rem] !tracking-[0.28em] text-[#B8BDC5]/50 !uppercase">{{
                       t('aboutPage.visit.contact.emailLabel') }}</span>
-                  <a href="mailto:care@hastihosseini.clinic"
+                  <a href="mailto:care@hastihoseini.org"
                     class="!text-2xl !font-light text-[#EEEEEE] !transition-colors !duration-700 hover:text-[#5f8feb] lg:!text-3xl">{{
                       t('aboutPage.visit.contact.email') }}</a>
                 </div>
@@ -378,10 +378,13 @@ const hours = computed(() => [
   { key: 'fri', label: t('aboutPage.visit.hours.friLabel'), value: t('aboutPage.visit.hours.friValue') },
 ])
 
+/**
+ * Public contact handles. LinkedIn is intentionally absent: the practice has no
+ * page yet, and the previous entry pointed at linkedin.com's homepage.
+ */
 const social = computed(() => [
   { key: 'instagram', name: t('aboutPage.visit.social.instagram.name'), handle: t('aboutPage.visit.social.instagram.handle'), href: 'https://www.instagram.com/hastihoseiniclinic' },
-  { key: 'linkedin', name: t('aboutPage.visit.social.linkedin.name'), handle: t('aboutPage.visit.social.linkedin.handle'), href: 'https://linkedin.com' },
-  { key: 'telegram', name: t('aboutPage.visit.social.telegram.name'), handle: t('aboutPage.visit.social.telegram.handle'), href: 'https://telegram.org' },
+  { key: 'telegram', name: t('aboutPage.visit.social.telegram.name'), handle: t('aboutPage.visit.social.telegram.handle'), href: 'https://t.me/hhclinic' },
   { key: 'whatsapp', name: t('aboutPage.visit.social.whatsapp.name'), handle: t('aboutPage.visit.social.whatsapp.handle'), href: 'https://wa.me/989379412491' },
 ])
 
@@ -396,7 +399,7 @@ useSeoMeta({
   ogTitle: metaTitle,
   ogDescription: metaDescription,
   ogType: 'website',
-  ogImage: '../assets/images/dr_hosseini.webp',
+  ogImage: '/images/hero-poster.png',
 })
 </script>
 

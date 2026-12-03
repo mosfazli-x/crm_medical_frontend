@@ -127,8 +127,8 @@
     "doctors": "Doctors",
     "blog": "Blog",
     "contact": "Contact Us",
-    "clinicName": "Dr. Hosseini",
-    "description": "Dr. Hosseini Specialist Clinic — providing the best medical and aesthetic services with over ten years of excellent experience.",
+    "clinicName": "Dr. Hasti Hosseini",
+    "description": "Dr. Hasti Hosseini Specialist Clinic — providing the best medical and aesthetic services with over ten years of excellent experience.",
     "newsletterTitle": "Newsletter",
     "newsletterDesc": "Get the latest medical news and articles.",
     "newsletterPlaceholder": "Enter your email",
@@ -137,20 +137,20 @@
     "quickLinks": "Quick Links",
     "contactUs": "Contact Us",
     "phone": "Phone",
-    "phoneValue": "+98 21 1234 5678",
+    "phoneValue": "+98 937 941 2491",
     "email": "Email",
     "address": "Address",
-    "addressValue": "Tehran, Valiasr St.",
+    "addressValue": "Pasdaran, Boostan 8th, Tehran",
     "workingHours": "Working Hours",
     "satWed": "Sat - Wed",
-    "hoursSatWed": "8:00 - 20:00",
+    "hoursSatWed": "09:00 - 20:00",
     "thu": "Thursday",
-    "hoursThu": "8:00 - 14:00",
+    "hoursThu": "09:00 - 14:00",
     "fri": "Friday",
     "closed": "Closed",
     "emergency": "Emergency",
     "hours24": "24 Hours",
-    "copyright": "© {year} Dr. Hosseini Clinic. All rights reserved.",
+    "copyright": "© {year} Dr. Hasti Hosseini Clinic. All rights reserved.",
     "privacy": "Privacy",
     "terms": "Terms of Use",
     "sitemap": "Sitemap",
@@ -3248,17 +3248,17 @@
       "formDesc": "Fill in the form and our care team will reach out shortly.",
       "online": "Online · usually replies within the hour",
       "phone": "Phone",
-      "phoneValue": "+1 (555) 123-4567",
+      "phoneValue": "+98 937 941 2491",
       "email": "Email",
-      "emailValue": "info{'@'}ladiesneeds.com",
+      "emailValue": "care{'@'}hastihoseini.org",
       "address": "Address",
-      "addressValue": "123 Medical Center Dr, Suite 400",
+      "addressValue": "No. 146, Mehra Building, Boostan 8th, Pasdaran, Tehran, Floor 5, Unit 10",
       "hours": "Hours",
-      "hoursValue": "Mon–Fri 8AM–8PM | Sat 9AM–5PM",
+      "hoursValue": "Sat–Wed 9:00–20:00 | Thu 9:00–14:00 | Fri by appointment",
       "formName": "Full Name",
       "formNamePlaceholder": "Your name",
       "formPhone": "Phone",
-      "formPhonePlaceholder": "+1 (555) 000-0000",
+      "formPhonePlaceholder": "0912 345 6789",
       "formService": "Service",
       "formServiceSelect": "Select a service",
       "formMessage": "Message",
@@ -5123,12 +5123,12 @@
       "contact": {
         "heading": "Contact",
         "phoneLabel": "Telephone",
-        "phone": "+98 21 8800 4120",
+        "phone": "+98 937 941 2491",
         "emailLabel": "Email",
-        "email": "care{'@'}hastihosseini.clinic",
+        "email": "care{'@'}hastihoseini.org",
         "addressLabel": "Address",
-        "address1": "No. 24, Farmanieh Boulevard",
-        "address2": "Tehran 1938713, Iran"
+        "address1": "No. 146, Mehra Building, Boostan 8th, Pasdaran, Tehran",
+        "address2": "Floor 5, Unit 10"
       },
       "hours": {
         "heading": "Hours",
@@ -5146,17 +5146,13 @@
           "name": "Instagram",
           "handle": "{'@'}hastihosseiniclinic"
         },
-        "linkedin": {
-          "name": "LinkedIn",
-          "handle": "Hasti Hosseini Clinic"
-        },
         "telegram": {
           "name": "Telegram",
           "handle": "{'@'}hhclinic"
         },
         "whatsapp": {
           "name": "WhatsApp",
-          "handle": "+98 21 8800 4120"
+          "handle": "+98 937 941 2491"
         }
       }
     },
