@@ -171,6 +171,43 @@
             </div>
           </div>
         </div>
+
+        <!-- Cost estimate (read-only, computed before saving) -->
+        <div class="sb-estimate" :class="{ 'sb-estimate--warn': estimate?.creditSufficient === false }">
+          <div class="sb-estimate__head">
+            <v-icon size="16">mdi-calculator-variant-outline</v-icon>
+            <span>{{ t('smsBroadcast.estimateTitle') }}</span>
+            <v-icon v-if="estimating" size="14" class="sb-spin sb-estimate__spin">mdi-loading</v-icon>
+          </div>
+          <div v-if="estimate" class="sb-estimate__grid">
+            <div class="sb-estimate__item">
+              <span class="sb-estimate__label">{{ t('smsBroadcast.estimateRecipients') }}</span>
+              <span class="sb-estimate__value">{{ pn(estimate.recipientCount) }}</span>
+            </div>
+            <div class="sb-estimate__item">
+              <span class="sb-estimate__label">{{ t('smsBroadcast.estimateSms') }}</span>
+              <span class="sb-estimate__value">{{ pn(estimate.smsCount) }}</span>
+            </div>
+            <div class="sb-estimate__item">
+              <span class="sb-estimate__label">{{ t('smsBroadcast.estimateCost') }}</span>
+              <span class="sb-estimate__value">
+                {{ estimate.unitCostRial > 0 ? formatCost(estimate.estimatedCostRial) : t('smsBroadcast.estimateNoPrice') }}
+              </span>
+            </div>
+            <div class="sb-estimate__item">
+              <span class="sb-estimate__label">{{ t('smsBroadcast.estimateCredit') }}</span>
+              <span class="sb-estimate__value">
+                {{ estimate.creditRemaining === null ? '—' : pn(estimate.creditRemaining) }}
+              </span>
+            </div>
+          </div>
+          <p v-if="estimate && estimate.maxSegmentsPerRecipient > 1" class="sb-estimate__note">
+            {{ t('smsBroadcast.estimateSegments', { count: pn(estimate.maxSegmentsPerRecipient) }) }}
+          </p>
+          <p v-if="estimate && estimate.creditSufficient === false" class="sb-estimate__warn">
+            {{ t('smsBroadcast.estimateInsufficient') }}
+          </p>
+        </div>
       </v-card-text>
 
       <!-- Footer -->
@@ -189,7 +226,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import { useSmsBroadcasts } from '~/composables/useSmsBroadcasts'
 import { useDailyReports } from '~/composables/useDailyReports'
 import { useLang } from '~/composables/useLang'
@@ -199,6 +236,7 @@ import {
   isDeliverablePhone,
   type SmsBroadcast,
   type BroadcastFormInput,
+  type BroadcastPreview,
 } from '~/types/sms-broadcast'
 import type { PatientOption } from '~/types/report'
 
@@ -216,8 +254,9 @@ type BroadcastFormState = BroadcastFormInput & { isActive: boolean }
 
 const { t } = useI18n()
 const { pn } = useLang()
+const { formatPrice } = useFormatting()
 const { $toast } = useNuxtApp()
-const { createBroadcast, updateBroadcast, getBroadcast } = useSmsBroadcasts()
+const { createBroadcast, updateBroadcast, getBroadcast, previewBroadcast } = useSmsBroadcasts()
 const { listPatients } = useDailyReports()
 
 const isEdit = computed(() => !!props.edit?.id)
@@ -229,6 +268,59 @@ const patientList = ref<PatientOption[]>([])
 
 const form = reactive<BroadcastFormState>(blankForm())
 const errors = reactive<Record<string, string>>({})
+
+/* ── Cost estimate ───────────────────────────────────────────────
+ * A broadcast spends real SMS credit, so the operator should see the
+ * recipient count, billed segments and cost before saving. The estimate is
+ * read-only and recomputed (debounced) as the message or audience changes. */
+const estimate = ref<BroadcastPreview | null>(null)
+const estimating = ref(false)
+let estimateTimer: ReturnType<typeof setTimeout> | null = null
+let estimateRequest = 0
+
+/** rial string -> formatted toman string. */
+const formatCost = (rial: string) => formatPrice(Number(rial) / 10)
+
+function scheduleEstimate() {
+  if (estimateTimer) clearTimeout(estimateTimer)
+  if (!form.message.trim()) {
+    estimate.value = null
+    return
+  }
+  estimateTimer = setTimeout(runEstimate, 450)
+}
+
+async function runEstimate() {
+  if (!form.message.trim()) {
+    estimate.value = null
+    return
+  }
+  const requestId = ++estimateRequest
+  estimating.value = true
+  try {
+    const res = await previewBroadcast({
+      message: form.message.trim(),
+      targetType: form.targetType,
+      targetPatientIds: form.targetType === 'specific' ? [...form.targetPatientIds] : [],
+    })
+    // Ignore a slow response that lost the race against a newer keystroke.
+    if (requestId !== estimateRequest) return
+    if (res?.success) estimate.value = res.data
+  } catch {
+    if (requestId === estimateRequest) estimate.value = null
+  } finally {
+    if (requestId === estimateRequest) estimating.value = false
+  }
+}
+
+watch(
+  () => [form.message, form.targetType, form.targetPatientIds.join(',')],
+  scheduleEstimate
+)
+
+onBeforeUnmount(() => {
+  if (estimateTimer) clearTimeout(estimateTimer)
+})
 
 function blankForm(): BroadcastFormState {
   return {
@@ -302,7 +394,14 @@ watch(
 
 function reset() {
   Object.assign(form, blankForm())
-  Object.keys(errors).forEach((k) => delete errors[k])
+  clearErrors()
+  estimate.value = null
+}
+
+function clearErrors() {
+  for (const key of Object.keys(errors)) {
+    Reflect.deleteProperty(errors, key)
+  }
 }
 
 function applyEdit(b: Partial<SmsBroadcast>) {
@@ -361,7 +460,7 @@ function clampTime() {
 }
 
 function validate(): boolean {
-  Object.keys(errors).forEach((k) => delete errors[k])
+  clearErrors()
   if (!form.name.trim()) errors.name = t('smsBroadcast.errorNameRequired')
   else if (form.name.trim().length < 2) errors.name = t('smsBroadcast.errorNameMin')
   if (!form.message.trim()) errors.message = t('smsBroadcast.errorMessageRequired')
@@ -403,8 +502,9 @@ async function onSubmit() {
     }
     emit('saved')
     onClose(false)
-  } catch (err: any) {
-    const msg = err?.data?.error || err?.data?.message || t('smsBroadcast.saveError')
+  } catch (err) {
+    const e = err as { data?: { error?: string; message?: string } }
+    const msg = e.data?.error || e.data?.message || t('smsBroadcast.saveError')
     $toast.error(msg)
   } finally {
     saving.value = false
@@ -735,6 +835,72 @@ function onClose(value: boolean) {
 
 @keyframes sb-spin {
   to { transform: rotate(360deg); }
+}
+
+.sb-estimate {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--asa-label) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--asa-label) 8%, transparent);
+}
+
+.sb-estimate--warn {
+  border-color: color-mix(in srgb, #d97706 40%, transparent);
+  background: color-mix(in srgb, #d97706 8%, transparent);
+}
+
+.sb-estimate__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--asa-label);
+}
+
+.sb-estimate__spin {
+  margin-inline-start: auto;
+  color: var(--asa-label-2);
+}
+
+.sb-estimate__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+.sb-estimate__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sb-estimate__label {
+  font-size: 0.75rem;
+  color: var(--asa-label-2);
+}
+
+.sb-estimate__value {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--asa-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-estimate__note,
+.sb-estimate__warn {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--asa-label-2);
+}
+
+.sb-estimate__warn {
+  color: #b45309;
+  font-weight: 600;
 }
 
 @media (max-width: 480px) {

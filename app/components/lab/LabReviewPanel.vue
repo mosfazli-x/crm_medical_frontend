@@ -221,7 +221,7 @@
                 v-for="row in group.items"
                 :key="row.id"
                 class="lab-row"
-                :class="`lab-row--${row._status}`"
+                :class="[`lab-row--${row._status}`, { 'lab-row--critical': row.isCritical && !row.criticalAcknowledgedAt }]"
               >
                 <div class="lab-row__test">
                   <span class="lab-row__name">{{ row.testName }}</span>
@@ -260,6 +260,13 @@
                 <div class="lab-row__status">
                   <span class="lab-badge" :class="`lab-badge--${row._status}`">{{ statusLabel(row._status) }}</span>
                   <span
+                    v-if="row.isCritical"
+                    class="asa-pill asa-pill--rose"
+                    :title="row.criticalAcknowledgedAt ? t('labResults.criticalAcknowledged') : t('labResults.criticalUnacknowledged')"
+                  >
+                    {{ row.criticalAcknowledgedAt ? t('labResults.criticalAcknowledgedShort') : t('labResults.criticalShort') }}
+                  </span>
+                  <span
                     v-if="row._history > 1"
                     class="lab-row__history"
                     :title="t('labResults.historyCount', { count: toPersianNum(row._history) })"
@@ -269,6 +276,16 @@
                 </div>
 
                 <div class="lab-row__actions">
+                  <button
+                    v-if="row.isCritical && !row.criticalAcknowledgedAt"
+                    type="button"
+                    class="lab-icon lab-icon--ack"
+                    :aria-label="t('labResults.acknowledge')"
+                    :title="t('labResults.acknowledge')"
+                    @click="emit('acknowledge', row)"
+                  >
+                    <v-icon size="16">mdi-check-circle-outline</v-icon>
+                  </button>
                   <button
                     type="button"
                     class="lab-icon"
@@ -542,6 +559,8 @@ interface LabResultRow {
   reference_range_low?: string | number | null
   reference_range_high?: string | number | null
   isAbnormal?: boolean | null
+  isCritical?: boolean | null
+  criticalAcknowledgedAt?: string | null
   performedDate?: string | null
   notes?: string | null
 }
@@ -574,7 +593,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'add-result' | 'add-document'): void
-  (e: 'trend' | 'remove', row: LabResultRow): void
+  (e: 'trend' | 'remove' | 'acknowledge', row: LabResultRow): void
   (e: 'view' | 'download' | 'remove-document' | 'extract', doc: AttachmentDoc): void
 }>()
 
@@ -1422,6 +1441,17 @@ defineExpose({ showDocuments, showResults: () => (tab.value = 'results') })
   background: color-mix(in srgb, var(--asa-rose) 5%, transparent);
 }
 
+.lab-row--critical {
+  border-inline-start-width: 4px;
+  border-inline-start-color: #dc2626;
+  background: color-mix(in srgb, #dc2626 8%, transparent);
+}
+
+.lab-row--critical .lab-row__name {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
 .lab-row--low {
   border-inline-start-color: var(--asa-amber);
   background: color-mix(in srgb, var(--asa-amber) 5%, transparent);
@@ -1611,6 +1641,15 @@ defineExpose({ showDocuments, showResults: () => (tab.value = 'results') })
 .lab-icon--danger:hover {
   background: var(--asa-rose-soft);
   color: var(--asa-rose);
+}
+
+.lab-icon--ack {
+  color: #b91c1c;
+}
+
+.lab-icon--ack:hover {
+  background: color-mix(in srgb, #dc2626 12%, transparent);
+  color: #dc2626;
 }
 
 .lab-foot-note {

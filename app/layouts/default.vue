@@ -483,6 +483,13 @@
                   class="app-spotlight__results"
                   role="listbox"
                 >
+                  <p
+                    v-if="patientsSearching"
+                    class="app-spotlight__hint"
+                    role="presentation"
+                  >
+                    {{ t('layout.searchPatientsLoading') }}
+                  </p>
                   <template v-if="searchResults.length">
                     <p
                       class="app-spotlight__hint"
@@ -493,7 +500,7 @@
                     <button
                       v-for="(result, index) in searchResults"
                       :id="`app-spotlight-option-${index}`"
-                      :key="result.to"
+                      :key="result.key"
                       type="button"
                       class="app-spotlight__item"
                       :class="{ 'is-active': index === searchIndex }"
@@ -507,7 +514,9 @@
                       </span>
                       <span class="app-spotlight__item-copy">
                         <span class="app-spotlight__item-title">{{ result.title }}</span>
-                        <span class="app-spotlight__item-group">{{ result.groupLabel }}</span>
+                        <span class="app-spotlight__item-group">
+                          {{ result.groupLabel }}<template v-if="result.hint"> · {{ result.hint }}</template>
+                        </span>
                       </span>
                       <v-icon
                         size="14"
@@ -519,7 +528,7 @@
                   </template>
 
                   <div
-                    v-else
+                    v-else-if="!patientsSearching"
                     class="app-spotlight__empty"
                     role="presentation"
                   >
@@ -563,6 +572,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { Component } from 'vue'
 
 import Calendar from '~/components/icons/Calendar.vue'
 import Clock from '~/components/icons/Clock.vue'
@@ -615,7 +625,7 @@ interface ShellNavItem {
 const route = useRoute()
 const router = useRouter()
 const { user, logout } = useAuth()
-const { apiLoading } = useApi()
+const { apiLoading, apiFetch } = useApi()
 const { isDark, toggleTheme, initTheme } = useThemeMode()
 const { t, locale, setLocale } = useI18n()
 const { isRtl } = useLang()
@@ -803,13 +813,93 @@ async function scrollActiveNavIntoView(): Promise<void> {
 }
 
 /* ─── Search ──────────────────────────────────────────────────── */
-const searchResults = computed(() => {
+interface SpotlightResult {
+  key: string
+  to: string
+  title: string
+  groupLabel: string
+  icon: Component
+  hint?: string
+}
+
+const patientResults = ref<SpotlightResult[]>([])
+const patientsSearching = ref(false)
+let patientSearchTimer: ReturnType<typeof setTimeout> | null = null
+let patientSearchSeq = 0
+
+const canSearchPatients = computed(() => can('patients.view'))
+
+const pageResults = computed<SpotlightResult[]>(() => {
   const query = searchQuery.value.trim().toLowerCase()
-  if (!query) return navItems.value
-  return navItems.value.filter((item) =>
-    `${item.title} ${item.groupLabel}`.toLowerCase().includes(query),
-  )
+  return navItems.value
+    .filter((item) => !query || `${item.title} ${item.groupLabel}`.toLowerCase().includes(query))
+    .map((item) => ({
+      key: `page:${item.to}`,
+      to: item.to,
+      title: item.title,
+      groupLabel: item.groupLabel,
+      icon: item.icon,
+    }))
 })
+
+const searchResults = computed<SpotlightResult[]>(() => [
+  ...pageResults.value,
+  ...patientResults.value,
+])
+
+/**
+ * Patient lookup is debounced and guarded by a sequence number: the spotlight
+ * is a type-ahead, so a slow response for an old query must never overwrite the
+ * results of the current one.
+ */
+function schedulePatientSearch(raw: string): void {
+  if (patientSearchTimer) clearTimeout(patientSearchTimer)
+  const query = raw.trim()
+  if (!canSearchPatients.value || query.length < 2) {
+    patientResults.value = []
+    patientsSearching.value = false
+    return
+  }
+  patientsSearching.value = true
+  patientSearchTimer = setTimeout(() => void searchPatients(query), 250)
+}
+
+async function searchPatients(query: string): Promise<void> {
+  const seq = ++patientSearchSeq
+  try {
+    const res = await apiFetch<{
+      success: boolean
+      data: Array<{
+        id: string
+        firstName: string | null
+        lastName: string | null
+        nationalId: string | null
+        phone: string | null
+      }>
+    }>('/api/patients/search', { params: { q: query } })
+    if (seq !== patientSearchSeq) return
+    patientResults.value = (res?.data ?? []).slice(0, 6).map((patient) => {
+      const name = `${patient.firstName ?? ''} ${patient.lastName ?? ''}`.trim()
+        || patient.phone
+        || patient.id
+      const hint = [patient.nationalId, patient.phone].filter(Boolean).join(' · ')
+      return {
+        key: `patient:${patient.id}`,
+        to: `/patients/${patient.id}`,
+        title: name,
+        groupLabel: t('layout.searchPatients'),
+        icon: UsersGroup,
+        hint: hint || undefined,
+      }
+    })
+  } catch {
+    if (seq === patientSearchSeq) patientResults.value = []
+  } finally {
+    if (seq === patientSearchSeq) patientsSearching.value = false
+  }
+}
+
+watch(searchQuery, (value) => schedulePatientSearch(value))
 
 function openSearch(): void {
   closePopovers()
@@ -818,12 +908,16 @@ function openSearch(): void {
   searchOpen.value = true
   searchQuery.value = ''
   searchIndex.value = 0
+  patientResults.value = []
   nextTick(() => searchInput.value?.focus())
 }
 
 function closeSearch(): void {
   if (!searchOpen.value) return
   searchOpen.value = false
+  patientResults.value = []
+  patientsSearching.value = false
+  if (patientSearchTimer) clearTimeout(patientSearchTimer)
   nextTick(() => lastFocused?.focus())
 }
 

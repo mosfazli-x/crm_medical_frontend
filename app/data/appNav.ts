@@ -1,3 +1,5 @@
+import { APP_FEATURES } from '~/data/appFeatures'
+
 export interface AppNavItem {
   path: string
   label: string
@@ -6,12 +8,18 @@ export interface AppNavItem {
   permission?: string
 }
 
-/** Primary destinations of the app shell (shared by the rail and bottom nav). */
-export const APP_NAV: AppNavItem[] = [
-  { path: '/app', label: 'خانه', icon: 'lucide:home' },
-  { path: '/app/patients', label: 'بیماران', icon: 'lucide:users' },
-  { path: '/app/attendance', label: 'حضور و غیاب', icon: 'lucide:clock' },
-  { path: '/app/finance', label: 'مالی', icon: 'lucide:wallet' },
-  { path: '/app/daily-reports', label: 'گزارش روزانه', icon: 'lucide:clipboard-list', permission: 'dailyReports.view' },
-  { path: '/app/schedule', label: 'برنامه کاری', icon: 'lucide:calendar-days', permission: 'tasks.view' },
-]
+/**
+ * Flattened list of the features already shipped in the app shell.
+ *
+ * Kept for backwards compatibility; the real catalogue — with categories,
+ * audiences and roadmap status — lives in `~/data/appFeatures`. Prefer
+ * `useAppNav()` / `useAppFeatures()` so permissions and audience are applied.
+ */
+export const APP_NAV: AppNavItem[] = APP_FEATURES.filter(
+  (feature) => feature.pwa === 'ready',
+).map((feature) => ({
+  path: feature.path,
+  label: feature.label,
+  icon: feature.icon,
+  permission: feature.permission,
+}))

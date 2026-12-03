@@ -391,6 +391,14 @@
     "fieldMessage": "Message text",
     "messagePlaceholder": "Type your SMS text here…",
     "messageHint": "Personalise with {'{'}firstName{'}'}, {'{'}lastName{'}'}, {'{'}fullName{'}'}, {'{'}nationalId{'}'}.",
+    "estimateTitle": "Send estimate",
+    "estimateRecipients": "Recipients",
+    "estimateSms": "SMS parts",
+    "estimateCost": "Estimated cost",
+    "estimateCredit": "Remaining credit",
+    "estimateNoPrice": "Price not set",
+    "estimateSegments": "Each recipient receives {count} parts (long message).",
+    "estimateInsufficient": "The remaining SMS credit is not enough for this run.",
     "fieldRecipients": "Recipients",
     "recipientAll": "All patients",
     "recipientSpecific": "Specific patients",
@@ -1382,6 +1390,16 @@
     "refRange": "Reference Range",
     "abnormalFlag": "Mark as clinically abnormal",
     "abnormalDesc": "Is the result outside physiological limits or normal lab kit range?",
+    "criticalFlag": "Critical result",
+    "criticalDesc": "Pages the treating doctor immediately and requires acknowledgment.",
+    "critical": "Critical result",
+    "criticalShort": "Critical",
+    "criticalAcknowledged": "Acknowledged by a clinician",
+    "criticalAcknowledgedShort": "Acknowledged",
+    "criticalUnacknowledged": "Awaiting clinician acknowledgment",
+    "acknowledge": "Acknowledge critical result",
+    "acknowledged": "Critical result acknowledged",
+    "acknowledgeFailed": "Could not acknowledge the result",
     "samplingDate": "Exact date of sample collection",
     "samplingDateRequired": "Test date is required",
     "clinicalNotes": "Attached clinical or diagnostic notes",
@@ -2106,6 +2124,13 @@
     "followupDaysDesc": "Patients are reminded this many days before their return visit. Each visit can override it.",
     "followupDaysSaved": "Default reminder lead time saved",
     "followupDaysRange": "Between 0 and 90 days",
+    "smsCostTitle": "SMS pricing",
+    "smsCostLabel": "Price per SMS",
+    "smsCostDesc": "Used to estimate the cost of a broadcast before it is sent.",
+    "smsCostHint": "Enter the price of one SMS in rial.",
+    "rialUnit": "rial",
+    "smsCostSaved": "SMS price saved",
+    "invalidCost": "The SMS price must be zero or greater",
     "matrixTitle": "Notification channels",
     "eventCount": "{count} events",
     "criticalLabel": "Required",
@@ -2149,7 +2174,9 @@
       "messaging": "Messaging",
       "messagingDesc": "Internal message notifications",
       "followup": "Follow-up",
-      "followupDesc": "Return-visit reminder messages"
+      "followupDesc": "Return-visit reminder messages",
+      "finance": "Finance",
+      "financeDesc": "Budget and cashbook alerts"
     },
     "events": {
       "auth_register": {
@@ -2163,6 +2190,10 @@
       "patient_create": {
         "label": "New patient welcome",
         "description": "Sends a welcome message when a doctor registers a new patient"
+      },
+      "critical_lab_result": {
+        "label": "Critical lab result",
+        "description": "Pages the treating doctor immediately when a critical result is recorded"
       },
       "appointment_book": {
         "label": "Appointment booked",
@@ -2191,6 +2222,10 @@
       "message_doctor_to_patient": {
         "label": "Doctor to patient",
         "description": "Alerts the patient to a new message from the doctor"
+      },
+      "budget_threshold": {
+        "label": "Budget threshold",
+        "description": "Warns when a category reaches 80% or 100% of its monthly budget"
       }
     },
     "smsRemainingDesc": "Remaining SMS credit (count)",
@@ -2903,10 +2938,12 @@
     "skipToContent": "Skip to content",
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
-    "searchPlaceholder": "Search pages and actions",
-    "searchResults": "Pages",
-    "searchEmpty": "No pages match your search",
+    "searchPlaceholder": "Search pages and patients",
+    "searchResults": "Results",
+    "searchEmpty": "Nothing matches your search",
     "searchEmptyHint": "Try a different keyword or check your access level.",
+    "searchPatients": "Patients",
+    "searchPatientsLoading": "Searching patients…",
     "searchNavigate": "Navigate",
     "searchOpen": "Open",
     "searchClose": "Close",

@@ -7,6 +7,7 @@
       :loading="loadingResults"
       @add-result="openAddDialog"
       @trend="showTrend"
+      @acknowledge="acknowledgeResult"
       @remove="confirmDeleteResult"
     />
 
@@ -79,6 +80,18 @@ v-model="form.reference_range" variant="outlined" density="compact" hide-details
                 </div>
                 <v-switch
 v-model="form.abnormal_flag" color="error" inset hide-details
+                  class="!pt-0 !mt-0 !flex-none" />
+              </div>
+
+              <div
+                class="md:!col-span-2 !bg-rose-50/60 !border !border-rose-200 !rounded-xl !p-3.5 !flex !items-center !justify-between">
+                <div>
+                  <label class="!text-xs !font-semibold !text-rose-900 !block">{{ t('labResults.criticalFlag')
+                    }}</label>
+                  <span class="!text-[10px] !text-rose-500/80 !block !mt-0.5">{{ t('labResults.criticalDesc') }}</span>
+                </div>
+                <v-switch
+v-model="form.is_critical" color="error" inset hide-details
                   class="!pt-0 !mt-0 !flex-none" />
               </div>
 
@@ -269,6 +282,8 @@ interface LabResult {
   reference_range_low?: string | number | null
   reference_range_high?: string | number | null
   isAbnormal?: boolean | null
+  isCritical?: boolean | null
+  criticalAcknowledgedAt?: string | null
   performedDate?: string | null
   notes?: string | null
 }
@@ -357,6 +372,7 @@ const form = ref({
   unit: '',
   reference_range: '',
   abnormal_flag: false,
+  is_critical: false,
   notes: '',
   performed_date: '',
 })
@@ -417,6 +433,20 @@ async function fetchResults() {
 // ─────────────────────────────────────────────
 // Add Dialog
 // ─────────────────────────────────────────────
+async function acknowledgeResult(result: LabResult) {
+  try {
+    const res = await apiFetch<ApiResponse<unknown>>(`/api/lab-results/${result.id}/acknowledge`, { method: 'POST' })
+    if (res.success) {
+      $toast.success(t('labResults.acknowledged'))
+      await fetchResults()
+    } else {
+      $toast.error(res.error || t('labResults.acknowledgeFailed'))
+    }
+  } catch {
+    $toast.error(t('labResults.acknowledgeFailed'))
+  }
+}
+
 function openAddDialog() {
   resetManualForm()
   formDateError.value = ''
@@ -424,7 +454,7 @@ function openAddDialog() {
 }
 
 function resetManualForm() {
-  form.value = { category: 'hormone', test_name: '', value: '', unit: '', reference_range: '', abnormal_flag: false, notes: '', performed_date: '' }
+  form.value = { category: 'hormone', test_name: '', value: '', unit: '', reference_range: '', abnormal_flag: false, is_critical: false, notes: '', performed_date: '' }
 }
 
 watch(addDialog, (val) => {
@@ -455,6 +485,7 @@ async function submitManualResult() {
       reference_range_low: low,
       reference_range_high: high,
       is_abnormal: form.value.abnormal_flag,
+      is_critical: form.value.is_critical,
       notes: form.value.notes || null,
       performed_date: form.value.performed_date,
     }

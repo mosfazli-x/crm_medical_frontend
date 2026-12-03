@@ -391,6 +391,14 @@
     "fieldMessage": "متن پیام",
     "messagePlaceholder": "متن پیامک خود را بنویسید…",
     "messageHint": "با {'{'}firstName{'}'}، {'{'}lastName{'}'}، {'{'}fullName{'}'} و {'{'}nationalId{'}'} شخصی‌سازی کنید.",
+    "estimateTitle": "برآورد ارسال",
+    "estimateRecipients": "گیرندگان",
+    "estimateSms": "تعداد پیامک",
+    "estimateCost": "هزینه تقریبی",
+    "estimateCredit": "اعتبار باقی‌مانده",
+    "estimateNoPrice": "قیمت تعیین نشده",
+    "estimateSegments": "برای هر گیرنده {count} بخش ارسال می‌شود (متن طولانی).",
+    "estimateInsufficient": "اعتبار باقی‌مانده پیامک برای این ارسال کافی نیست.",
     "fieldRecipients": "گیرندگان",
     "recipientAll": "همه بیماران",
     "recipientSpecific": "بیماران خاص",
@@ -1382,6 +1390,16 @@
     "refRange": "بازه رفرنس (Reference Range)",
     "abnormalFlag": "نشان‌گذاری کلینیکال به عنوان غیرطبیعی",
     "abnormalDesc": "آیا نتیجه خارج از حدود فیزیولوژیک یا نرمال کیت آزمایشگاهی است؟",
+    "criticalFlag": "نتیجه بحرانی",
+    "criticalDesc": "به پزشک معالج هشدار فوری می‌فرستد و نیازمند تأیید مشاهده است.",
+    "critical": "نتیجه بحرانی",
+    "criticalShort": "بحرانی",
+    "criticalAcknowledged": "توسط پزشک تأیید شده",
+    "criticalAcknowledgedShort": "تأیید شده",
+    "criticalUnacknowledged": "در انتظار تأیید پزشک",
+    "acknowledge": "تأیید مشاهده نتیجه بحرانی",
+    "acknowledged": "نتیجه بحرانی تأیید شد",
+    "acknowledgeFailed": "تأیید نتیجه انجام نشد",
     "samplingDate": "تاریخ دقیق انجام نمونه‌گیری",
     "samplingDateRequired": "تاریخ انجام آزمایش الزامی است",
     "clinicalNotes": "یادداشت‌های پیوست یا تشخیصی پزشک",
@@ -2106,6 +2124,13 @@
     "followupDaysDesc": "بیماران این تعداد روز پیش از مراجعه مجدد یادآوری می‌شوند. هر ویزیت می‌تواند آن را تغییر دهد.",
     "followupDaysSaved": "فاصله پیش‌فرض یادآوری ذخیره شد",
     "followupDaysRange": "بین ۰ تا ۹۰ روز",
+    "smsCostTitle": "قیمت پیامک",
+    "smsCostLabel": "هزینه هر پیامک",
+    "smsCostDesc": "برای برآورد هزینه ارسال پیش از ارسال پیامک استفاده می‌شود.",
+    "smsCostHint": "قیمت یک پیامک را به ریال وارد کنید.",
+    "rialUnit": "ریال",
+    "smsCostSaved": "قیمت پیامک ذخیره شد",
+    "invalidCost": "قیمت پیامک باید صفر یا بیشتر باشد",
     "matrixTitle": "کانال‌های اعلان",
     "eventCount": "{count} رویداد",
     "criticalLabel": "اجباری",
@@ -2149,7 +2174,9 @@
       "messaging": "پیام‌رسانی",
       "messagingDesc": "تنظیمات اعلان پیام‌های داخلی",
       "followup": "مراجعه مجدد",
-      "followupDesc": "تنظیمات پیام یادآوری مراجعه مجدد"
+      "followupDesc": "تنظیمات پیام یادآوری مراجعه مجدد",
+      "finance": "مالی",
+      "financeDesc": "تنظیمات هشدارهای بودجه و دفتر مالی"
     },
     "events": {
       "auth_register": {
@@ -2163,6 +2190,10 @@
       "patient_create": {
         "label": "خوش‌آمدگویی بیمار جدید",
         "description": "ارسال پیام خوش‌آمدگویی هنگام ثبت بیمار جدید توسط پزشک"
+      },
+      "critical_lab_result": {
+        "label": "نتیجه آزمایش بحرانی",
+        "description": "هنگام ثبت نتیجه بحرانی، به پزشک معالج هشدار فوری ارسال می‌شود"
       },
       "appointment_book": {
         "label": "ثبت نوبت",
@@ -2191,6 +2222,10 @@
       "message_doctor_to_patient": {
         "label": "پیام پزشک به بیمار",
         "description": "اعلام پیام جدید پزشک به بیمار"
+      },
+      "budget_threshold": {
+        "label": "هشدار بودجه",
+        "description": "هنگام رسیدن هزینه یک دسته به ۸۰٪ یا ۱۰۰٪ بودجه ماه ارسال می‌شود"
       }
     },
     "smsRemainingDesc": "اعتبار باقی‌مانده پیامک (تعداد پیامک)",
@@ -2897,10 +2932,12 @@
     "skipToContent": "پرش به محتوا",
     "openMenu": "باز کردن منو",
     "closeMenu": "بستن منو",
-    "searchPlaceholder": "جستجوی صفحه یا اقدام",
-    "searchResults": "صفحات",
-    "searchEmpty": "صفحه‌ای با این جستجو پیدا نشد",
+    "searchPlaceholder": "جستجوی صفحه‌ها و بیماران",
+    "searchResults": "نتایج",
+    "searchEmpty": "چیزی با این جستجو پیدا نشد",
     "searchEmptyHint": "عبارت دیگری را امتحان کنید یا سطح دسترسی خود را بررسی کنید.",
+    "searchPatients": "بیماران",
+    "searchPatientsLoading": "در حال جستجوی بیماران…",
     "searchNavigate": "جابه‌جایی",
     "searchOpen": "باز کردن",
     "searchClose": "بستن",
