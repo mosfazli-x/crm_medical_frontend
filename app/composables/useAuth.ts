@@ -152,5 +152,43 @@ export const useAuth = () => {
     return !!token.value
   })
 
-  return { token, user, login, register, logout, isAuthenticated }
+  /**
+   * Re-reads the signed-in user from the API.
+   *
+   * Used on boot (permissions and avatar may have changed server-side) and
+   * after uploading or removing a profile picture, so every avatar in the app
+   * updates without a re-login.
+   */
+  const refreshUser = async (overrideToken?: string): Promise<void> => {
+    const current =
+      overrideToken ||
+      token.value ||
+      (process.client ? localStorage.getItem('auth_token') : null)
+
+    if (!current) return
+
+    try {
+      const response = await $fetch<{ success?: boolean; user?: Record<string, unknown> }>(
+        '/api/auth/me',
+        {
+          baseURL: useRuntimeConfig().public.apiBase,
+          headers: { Authorization: `Bearer ${current}` },
+        },
+      )
+
+      if (!response?.user) return
+      if (!token.value) token.value = current
+
+      user.value = {
+        ...(response.user as unknown as User),
+        permissions: Array.isArray(response.user.permissions)
+          ? (response.user.permissions as string[])
+          : [],
+      }
+    } catch {
+      // Offline or an expired session: the API layer handles both.
+    }
+  }
+
+  return { token, user, login, register, logout, isAuthenticated, refreshUser }
 }

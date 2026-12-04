@@ -116,6 +116,49 @@
           <p v-if="latestVisit.visitReason" class="pr-visit__reason">{{ latestVisit.visitReason }}</p>
           <p v-if="latestVisit.notes" class="pr-visit__notes">{{ latestVisit.notes }}</p>
         </section>
+
+        <div class="app-section pr-notes-head">
+          <h2>یادداشت‌های پرونده</h2>
+          <button type="button" class="pr-notes__add" @click="openNoteDialog">
+            <Icon name="lucide:pen-line" size="14" /> افزودن یادداشت
+          </button>
+        </div>
+        <section class="app-card pr-notes">
+          <div v-if="notesLoading" class="pr-notes__loading" aria-label="در حال بارگذاری یادداشت‌ها">
+            <div class="app-skel" style="height: 13px; width: 42%;" />
+            <div class="app-skel" style="height: 12px; width: 92%;" />
+            <div class="app-skel" style="height: 12px; width: 74%;" />
+          </div>
+          <div v-else-if="notesError" class="pr-notes__empty">
+            <Icon name="lucide:cloud-off" size="24" />
+            <p>بارگذاری یادداشت‌ها ناموفق بود</p>
+            <button type="button" class="app-btn app-btn--ghost" style="width: auto;" @click="loadNotes">
+              تلاش دوباره
+            </button>
+          </div>
+          <div v-else-if="!notes.length" class="pr-notes__empty">
+            <Icon name="lucide:notebook-pen" size="24" />
+            <p>هنوز یادداشتی برای این پرونده ثبت نشده است</p>
+            <button type="button" class="app-btn app-btn--ghost" style="width: auto;" @click="openNoteDialog">
+              ثبت اولین یادداشت
+            </button>
+          </div>
+          <ol v-else class="pr-notes__list">
+            <li v-for="note in notes" :key="note.id" class="pr-note">
+              <div class="pr-note__head">
+                <span class="app-pill" :class="`app-pill--${noteTypeTone(note.eventType)}`">
+                  {{ noteTypeLabel(note.eventType) }}
+                </span>
+                <span class="app-muted pr-note__date">{{ jDate(note.eventDate || note.createdAt) }}</span>
+              </div>
+              <p class="pr-note__content">{{ note.content }}</p>
+              <p v-if="note.doctorName" class="pr-note__doctor">
+                <Icon name="lucide:user-round" size="12" />
+                {{ note.doctorName }}<template v-if="note.doctorSpecialty"> · {{ note.doctorSpecialty }}</template>
+              </p>
+            </li>
+          </ol>
+        </section>
       </template>
 
       <!-- ─── Medical history ─── -->
@@ -192,14 +235,34 @@
           </div>
           <div class="app-card pr-files">
             <div v-for="file in group.files" :key="file.id" class="pr-file">
-              <span class="pr-file__ico" :class="`pr-file__ico--${group.tint}`">
-                <Icon :name="fileIcon(file.mimeType)" size="18" />
-              </span>
+              <button
+                type="button"
+                class="pr-file__preview"
+                :aria-label="`پیش‌نمایش ${file.fileName}`"
+                :disabled="busy.has(file.id)"
+                @click="viewFile(file)"
+              >
+                <img
+                  v-if="isImageFile(file) && previewUrls[file.id]"
+                  :src="previewUrls[file.id]"
+                  :alt="file.fileName"
+                  class="pr-file__img"
+                  loading="lazy"
+                  decoding="async"
+                  @error="onPreviewError(file)"
+                >
+                <span v-else-if="isImageFile(file) && previewStates[file.id] === 'loading'" class="pr-file__shimmer" aria-hidden="true" />
+                <span v-else class="pr-file__fallback" aria-hidden="true">
+                  <Icon :name="fileIcon(file.mimeType)" size="19" />
+                  <span v-if="fileExt(file.fileName)" class="pr-file__ext">{{ fileExt(file.fileName) }}</span>
+                </span>
+              </button>
               <div class="pr-file__body">
                 <span class="pr-file__name">{{ file.fileName }}</span>
                 <span class="pr-file__meta">
-                  {{ formatSize(file.fileSize) }}
-                  <template v-if="file.createdAt"> · {{ jDate(file.createdAt) }}</template>
+                  <span v-if="docTypeLabel(file)" class="pr-file__type">{{ docTypeLabel(file) }}</span>
+                  <span>{{ formatSize(file.fileSize) }}</span>
+                  <span v-if="file.createdAt">{{ jDate(file.createdAt) }}</span>
                 </span>
               </div>
               <div class="pr-file__acts">
@@ -301,6 +364,71 @@
       </template>
     </UiDialog>
 
+    <!-- ─── Add note dialog ─── -->
+    <UiDialog v-model="noteOpen" title="ثبت یادداشت جدید" size="sm" :closeable="!noteSaving">
+      <div class="pr-note-form">
+        <AppField label="متن یادداشت" required :error="noteContentError">
+          <div class="pr-note-editor">
+            <textarea
+              v-model="noteForm.content"
+              class="app-input pr-note-textarea"
+              rows="4"
+              placeholder="شرح یادداشت را وارد کنید…"
+              @input="noteContentError = ''"
+            />
+            <button
+              type="button"
+              class="pr-note-pen"
+              aria-label="نوشتن با قلم"
+              title="نوشتن با قلم"
+              @click="openNoteHandwriting"
+            >
+              <Icon name="lucide:pen-tool" size="18" />
+            </button>
+          </div>
+        </AppField>
+
+        <AppField label="نوع یادداشت (اختیاری)">
+          <select v-model="noteForm.eventType" class="app-input">
+            <option value="">— انتخاب نشده —</option>
+            <option v-for="opt in noteTypeOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+          </select>
+        </AppField>
+
+        <AppField label="تاریخ یادداشت (اختیاری)">
+          <PersianDatetimePicker
+            v-model="noteForm.eventDate"
+            type="date"
+            format="YYYY-MM-DD"
+            display-format="jYYYY/jMM/jDD"
+            color="#17a874"
+            auto-submit
+            clearable
+            append-to="body"
+            placeholder="انتخاب تاریخ"
+            input-class="app-input"
+          />
+        </AppField>
+      </div>
+      <template #footer>
+        <button type="button" class="app-btn app-btn--ghost" :disabled="noteSaving" @click="closeNoteDialog">
+          انصراف
+        </button>
+        <button
+          type="button"
+          class="app-btn app-btn--primary"
+          :disabled="noteSaving || !noteForm.content.trim()"
+          @click="saveNote"
+        >
+          <Icon v-if="noteSaving" name="lucide:loader-2" size="17" class="pr-spin" />
+          <Icon v-else name="lucide:check" size="17" />
+          {{ noteSaving ? 'در حال ذخیره…' : 'ذخیره' }}
+        </button>
+      </template>
+    </UiDialog>
+
+    <HandwritingDialog v-model="handwritingOpen" :label="handwritingLabel" @insert="applyHandwriting" />
+
     <UiConfirmDialog
       v-model="deleteOpen"
       title="حذف مستند"
@@ -327,6 +455,8 @@ definePageMeta({ layout: 'app', appTitle: 'پروندهٔ بیمار', appBack: 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
 const { apiFetch } = useApi()
+const { token } = useAuth()
+const apiBase = useRuntimeConfig().public.apiBase
 const { pn, toPersianNum } = useLang()
 const { $toast } = useNuxtApp()
 const { can } = usePermissions()
@@ -480,6 +610,143 @@ const attachmentGroups = computed(() => {
 const attachmentCount = computed(() =>
   attachmentGroups.value.reduce((sum, g) => sum + g.files.length, 0),
 )
+
+const allAttachments = computed(() => attachmentGroups.value.flatMap((g) => g.files))
+
+// ─── Attachment thumbnails ───
+// Thumbnails are resolved lazily per visible document: first via a presigned
+// URL (S3 deployments), then via the authenticated file stream (local disk).
+type PreviewState = 'loading' | 'ready' | 'error'
+
+const PREVIEW_CONCURRENCY = 3
+const previewUrls = reactive<Record<string, string | undefined>>({})
+const previewStates = reactive<Record<string, PreviewState | undefined>>({})
+const previewObjectUrls = new Set<string>()
+const previewQueue: ProfileAttachment[] = []
+const previewQueued = new Set<string>()
+let previewActive = 0
+let previewGeneration = 0
+
+function isImageFile(file: ProfileAttachment): boolean {
+  const mimeType = String(file?.mimeType || '')
+  if (mimeType.startsWith('image/')) return true
+  return /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(String(file?.fileName || ''))
+}
+
+function fileExt(name?: string | null): string {
+  const match = String(name || '').match(/\.([a-z0-9]{2,5})$/i)
+  return match?.[1] ? match[1].toUpperCase() : ''
+}
+
+const DOCUMENT_TYPE_LABELS: Record<string, string> = {
+  lab_report: 'گزارش آزمایش',
+  laboratory_report: 'گزارش آزمایش',
+  pathology_report: 'گزارش پاتولوژی',
+  imaging_report: 'گزارش تصویربرداری',
+  radiology_report: 'گزارش تصویربرداری',
+  ultrasound_report: 'سونوگرافی',
+  prescription: 'نسخه',
+  discharge_summary: 'خلاصه ترخیص',
+  invoice: 'صورتحساب',
+  other: 'سایر',
+}
+
+function docTypeLabel(file: ProfileAttachment): string {
+  const raw = String(file?.extractionDocumentType || '').trim()
+  if (!raw) return ''
+  const key = raw.toLowerCase().replace(/[\s-]+/g, '_')
+  return DOCUMENT_TYPE_LABELS[key] || key.replace(/_/g, ' ')
+}
+
+function enqueuePreviews(files: ProfileAttachment[]) {
+  if (!import.meta.client) return
+  for (const file of files) {
+    if (!isImageFile(file)) continue
+    if (previewStates[file.id] || previewQueued.has(file.id)) continue
+    previewQueued.add(file.id)
+    previewQueue.push(file)
+  }
+  pumpPreviews()
+}
+
+function pumpPreviews() {
+  while (previewActive < PREVIEW_CONCURRENCY && previewQueue.length > 0) {
+    const file = previewQueue.shift()!
+    previewActive += 1
+    void loadPreview(file).finally(() => {
+      previewActive -= 1
+      previewQueued.delete(file.id)
+      pumpPreviews()
+    })
+  }
+}
+
+async function loadPreview(file: ProfileAttachment) {
+  const generation = previewGeneration
+  const patientId = id.value
+  if (!patientId) return
+
+  previewStates[file.id] = 'loading'
+  try {
+    let url: string | null = null
+
+    try {
+      const res = await $fetch<{ success?: boolean; data?: { downloadUrl?: string } }>(
+        `/api/patients/${patientId}/attachments/${file.id}/download`,
+        { baseURL: apiBase, headers: { Authorization: `Bearer ${token.value}` } },
+      )
+      url = res?.data?.downloadUrl || null
+    } catch {
+      // Local storage has no presigned URL; fall back to the authenticated stream.
+    }
+
+    let objectUrl: string | null = null
+    if (!url) {
+      const response = await fetch(`${apiBase}/api/patients/files/${file.id}`, {
+        headers: { Authorization: `Bearer ${token.value}` },
+      })
+      if (!response.ok) throw new Error(`Thumbnail request failed (${response.status})`)
+      const blob = await response.blob()
+      objectUrl = URL.createObjectURL(blob)
+      url = objectUrl
+    }
+
+    if (!url) throw new Error('Thumbnail URL unavailable')
+
+    if (generation !== previewGeneration) {
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      return
+    }
+
+    if (objectUrl) previewObjectUrls.add(objectUrl)
+    previewUrls[file.id] = url
+    previewStates[file.id] = 'ready'
+  } catch {
+    if (generation === previewGeneration) previewStates[file.id] = 'error'
+  }
+}
+
+function onPreviewError(file: ProfileAttachment) {
+  const url = previewUrls[file.id]
+  if (url && previewObjectUrls.has(url)) {
+    URL.revokeObjectURL(url)
+    previewObjectUrls.delete(url)
+  }
+  previewUrls[file.id] = undefined
+  previewStates[file.id] = 'error'
+}
+
+function resetPreviews() {
+  previewGeneration += 1
+  previewQueue.length = 0
+  previewQueued.clear()
+  for (const url of previewObjectUrls) URL.revokeObjectURL(url)
+  previewObjectUrls.clear()
+  for (const key of Object.keys(previewUrls)) previewUrls[key] = undefined
+  for (const key of Object.keys(previewStates)) previewStates[key] = undefined
+}
+
+onBeforeUnmount(resetPreviews)
 
 // ─── Attachment upload / view / delete ───
 const documentTypes = [
@@ -714,11 +981,161 @@ const tabs = computed<{ value: TabValue; label: string; icon: string; count: num
   { value: 'files', label: 'مستندات', icon: 'lucide:paperclip', count: attachmentCount.value },
 ])
 
+// ─── Patient notes ───
+interface PatientNote {
+  id: string
+  content: string
+  eventType?: string | null
+  eventDate?: string | null
+  createdAt?: string | null
+  doctorName?: string | null
+  doctorSpecialty?: string | null
+}
+
+const noteTypeOptions = [
+  { value: 'clinical_note', label: 'یادداشت بالینی' },
+  { value: 'follow_up', label: 'پیگیری' },
+  { value: 'observation', label: 'مشاهده' },
+  { value: 'instruction', label: 'دستور و توصیه' },
+]
+
+const NOTE_TYPE_META: Record<string, { label: string; tone: string }> = {
+  clinical_note: { label: 'یادداشت بالینی', tone: 'teal' },
+  follow_up: { label: 'پیگیری', tone: 'amber' },
+  observation: { label: 'مشاهده', tone: 'indigo' },
+  instruction: { label: 'دستور و توصیه', tone: 'green' },
+}
+
+function noteTypeLabel(type?: string | null): string {
+  if (!type) return 'یادداشت'
+  return NOTE_TYPE_META[type]?.label || type
+}
+
+function noteTypeTone(type?: string | null): string {
+  if (!type) return 'neutral'
+  return NOTE_TYPE_META[type]?.tone || 'neutral'
+}
+
+type NoteForm = { content: string; eventType: string; eventDate: string | null }
+const emptyNoteForm = (): NoteForm => ({ content: '', eventType: '', eventDate: '' })
+
+const notes = ref<PatientNote[]>([])
+const notesLoading = ref(false)
+const notesError = ref(false)
+const noteOpen = ref(false)
+const noteSaving = ref(false)
+const noteContentError = ref('')
+const noteForm = ref<NoteForm>(emptyNoteForm())
+const handwritingOpen = ref(false)
+const handwritingLabel = ref('متن یادداشت')
+
+async function loadNotes() {
+  if (!canViewClinical.value || !id.value) return
+  notesLoading.value = true
+  notesError.value = false
+  try {
+    const res = await apiFetch<{ success: boolean; data?: PatientNote[] }>(
+      `/api/patient-notes/patient/${id.value}`,
+    )
+    notes.value = res?.success ? (res.data ?? []) : []
+  } catch {
+    notesError.value = true
+    notes.value = []
+  } finally {
+    notesLoading.value = false
+  }
+}
+
+function openNoteDialog() {
+  noteForm.value = emptyNoteForm()
+  noteContentError.value = ''
+  noteOpen.value = true
+}
+
+function closeNoteDialog() {
+  if (noteSaving.value) return
+  noteOpen.value = false
+}
+
+function openNoteHandwriting() {
+  handwritingLabel.value = 'متن یادداشت'
+  handwritingOpen.value = true
+}
+
+function applyHandwriting(text: string) {
+  const current = noteForm.value.content.trimEnd()
+  noteForm.value.content = current ? `${current} ${text}` : text
+  noteContentError.value = ''
+}
+
+async function saveNote() {
+  const content = noteForm.value.content.trim()
+  noteContentError.value = content ? '' : 'متن یادداشت را وارد کنید'
+  if (!content || noteSaving.value) return
+
+  noteSaving.value = true
+  try {
+    const res = await apiFetch<{ success: boolean }>(`/api/patient-notes/patient/${id.value}`, {
+      method: 'POST',
+      body: {
+        content,
+        eventType: noteForm.value.eventType || undefined,
+        eventDate: noteForm.value.eventDate || undefined,
+      },
+    })
+    if (res?.success) {
+      $toast.success('یادداشت ثبت شد')
+      noteOpen.value = false
+      noteForm.value = emptyNoteForm()
+      await loadNotes()
+    } else {
+      $toast.error('ثبت یادداشت ناموفق بود')
+    }
+  } catch (err: unknown) {
+    const e = err as { data?: { error?: string } }
+    $toast.error(e?.data?.error || 'ثبت یادداشت ناموفق بود')
+  } finally {
+    noteSaving.value = false
+  }
+}
+
 watch(profile, (value) => {
   if (value) route.meta.appTitle = fullName.value
 })
 
-onMounted(load)
+watch(
+  [activeTab, allAttachments],
+  ([tab, files]) => {
+    if (tab === 'files') enqueuePreviews(files)
+  },
+  { immediate: true },
+)
+
+watch(allAttachments, (files) => {
+  const alive = new Set(files.map((file) => file.id))
+  for (const key of Object.keys(previewUrls)) {
+    if (alive.has(key)) continue
+    const url = previewUrls[key]
+    if (url && previewObjectUrls.has(url)) {
+      URL.revokeObjectURL(url)
+      previewObjectUrls.delete(url)
+    }
+    previewUrls[key] = undefined
+    previewStates[key] = undefined
+  }
+  for (let i = previewQueue.length - 1; i >= 0; i -= 1) {
+    if (!alive.has(previewQueue[i]!.id)) {
+      previewQueued.delete(previewQueue[i]!.id)
+      previewQueue.splice(i, 1)
+    }
+  }
+  if (activeTab.value === 'files') enqueuePreviews(files)
+})
+
+onMounted(() => {
+  void load()
+  void loadNotes()
+})
 </script>
 
 <style scoped>
@@ -920,6 +1337,123 @@ onMounted(load)
   color: var(--app-text-2);
 }
 
+/* ─── Patient notes ─── */
+.pr-notes__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.pr-notes {
+  overflow: hidden;
+}
+
+.pr-notes__loading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+.pr-notes__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 18px;
+  text-align: center;
+  color: var(--app-muted);
+}
+
+.pr-notes__empty p {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.pr-notes__list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pr-note {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.pr-note:last-child {
+  border-bottom: none;
+}
+
+.pr-note__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pr-note__date {
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.pr-note__content {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.95;
+  color: var(--app-text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pr-note__doctor {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--app-muted);
+}
+
+.pr-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pr-note-editor {
+  position: relative;
+}
+
+.pr-note-textarea {
+  display: block;
+  min-height: 108px;
+  padding: 12px 14px 44px;
+  line-height: 1.8;
+  resize: vertical;
+}
+
+.pr-note-pen {
+  position: absolute;
+  inset-inline-end: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-surface-2);
+  color: var(--app-brand-deep);
+  cursor: pointer;
+}
+
+.dark .pr-note-pen {
+  color: var(--app-brand-ink);
+}
+
 /* ─── Timeline items ─── */
 .pr-timeline-item {
   margin-top: 10px;
@@ -1017,23 +1551,77 @@ onMounted(load)
   border-bottom: none;
 }
 
-.pr-file__ico {
+.pr-file__preview {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 48px;
+  height: 60px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
   background: var(--app-surface-2);
   color: var(--app-muted);
+  cursor: pointer;
 }
 
-.pr-file__ico--indigo { background: var(--app-indigo-soft); color: var(--app-indigo); }
-.pr-file__ico--green { background: var(--app-brand-soft); color: var(--app-income); }
-.pr-file__ico--amber { background: var(--app-amber-soft); color: var(--app-amber); }
-.pr-file__ico--teal { background: var(--app-brand-soft); color: var(--app-brand-deep); }
-.pr-file__ico--rose { background: var(--app-rose-soft); color: var(--app-expense); }
+.pr-file__preview:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+.pr-file__preview:focus-visible {
+  outline: 2px solid var(--app-brand);
+  outline-offset: 2px;
+}
+
+.pr-file__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.pr-file__fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.pr-file__ext {
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.4px;
+}
+
+.pr-file__shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    var(--app-surface) 45%,
+    transparent 70%
+  );
+  background-size: 220% 100%;
+  animation: pr-file-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes pr-file-shimmer {
+  from {
+    background-position: 140% 0;
+  }
+  to {
+    background-position: -40% 0;
+  }
+}
 
 .pr-file__body {
   flex: 1 1 auto;
@@ -1051,10 +1639,26 @@ onMounted(load)
 }
 
 .pr-file__meta {
-  display: block;
-  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 3px;
   font-size: 11.5px;
   color: var(--app-muted);
+}
+
+.pr-file__type {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--app-brand-soft);
+  color: var(--app-brand-deep);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.9;
+  white-space: nowrap;
 }
 
 .pr-file__acts {

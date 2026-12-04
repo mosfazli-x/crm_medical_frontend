@@ -425,11 +425,17 @@ export interface ProfileAttachment {
   fileType: string
   fileName: string
   filePath: string
+  fileHash?: string | null
   fileSize: number
   mimeType: string
   storagePath: string
   createdAt: string
   downloadUrl: string | null
+  extractionId?: string | null
+  extractionStatus?: string | null
+  extractionDocumentType?: string | null
+  extractionConfidence?: string | number | null
+  extractionProcessedAt?: string | null
 }
 
 export interface ProfileConsent {

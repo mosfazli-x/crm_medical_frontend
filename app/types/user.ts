@@ -12,6 +12,11 @@ export interface User {
   smsEnabled: boolean
   telegramEnabled: boolean
   showActiveBookings?: boolean
+  /**
+   * Versioned URL of the staff avatar (`/api/users/:id/photo?v=...`), or null
+   * when none has been uploaded. Patients never have one.
+   */
+  photoUrl?: string | null
   /** Effective permissions returned by the API (role preset + overrides). */
   permissions?: string[]
   /** Explicit clinic-manager overrides keyed by permission. */
