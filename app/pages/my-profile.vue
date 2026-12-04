@@ -13,7 +13,35 @@
       <span class="pf-hero__orb pf-hero__orb--a" />
       <span class="pf-hero__orb pf-hero__orb--b" />
       <div class="pf-hero__inner">
-        <div class="pf-hero__avatar">{{ userInitial }}</div>
+        <button
+          type="button"
+          class="pf-hero__avatar"
+          :disabled="photoUploading"
+          :aria-label="userData?.photoUrl ? t('myProfile.photoChange') : t('myProfile.photoUpload')"
+          :title="userData?.photoUrl ? t('myProfile.photoChange') : t('myProfile.photoUpload')"
+          @click="pickPhoto"
+        >
+          <UserAvatar
+            :user-id="userData?.id"
+            :name="userData?.fullName"
+            :photo-url="userData?.photoUrl"
+            rounded="none"
+            class="pf-hero__avatar-img"
+          />
+          <span class="pf-hero__avatar-overlay" aria-hidden="true">
+            <v-progress-circular v-if="photoUploading" indeterminate size="16" width="2" color="#ffffff" />
+            <v-icon v-else size="16">mdi-camera</v-icon>
+          </span>
+        </button>
+
+        <input
+          ref="photoInput"
+          class="pf-hero__file"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          @change="onPhotoPicked"
+        >
+
         <div class="pf-hero__copy">
           <h2 class="pf-hero__name">{{ userData?.fullName || t('myProfile.helloUser') }}</h2>
           <div class="pf-hero__meta">
@@ -24,6 +52,28 @@
               <span class="pf-hero__divider" />
               <span>{{ userData.organizationName }}</span>
             </template>
+          </div>
+          <div class="pf-hero__photo-actions">
+            <button
+              type="button"
+              class="pf-hero__photo-link"
+              :disabled="photoUploading"
+              @click="pickPhoto"
+            >
+              {{ userData?.photoUrl ? t('myProfile.photoChange') : t('myProfile.photoUpload') }}
+            </button>
+            <template v-if="userData?.photoUrl">
+              <span class="pf-hero__divider" />
+              <button
+                type="button"
+                class="pf-hero__photo-link pf-hero__photo-link--danger"
+                :disabled="photoUploading"
+                @click="removePhoto"
+              >
+                {{ t('myProfile.photoRemove') }}
+              </button>
+            </template>
+            <span class="pf-hero__photo-hint">{{ t('myProfile.photoHint') }}</span>
           </div>
         </div>
       </div>
@@ -413,7 +463,7 @@ import HandwritingDialog from '~/components/HandwritingDialog.vue'
 
 const { t } = useI18n()
 const { apiFetch } = useApi()
-const { user: authUser } = useAuth()
+const { user: authUser, refreshUser } = useAuth()
 const toast = useNuxtApp().$toast
 
 const userData = computed(() => authUser.value)
@@ -468,9 +518,6 @@ const rolePillClass = computed(() => {
   return 'pf-hero__pill--teal'
 })
 
-const userInitial = computed(() => {
-  return userData.value?.fullName?.charAt(0) || 'U'
-})
 
 const isLabOrPharmacy = computed(() => {
   const role = userData.value?.role
@@ -485,6 +532,66 @@ const isDoctor = computed(() => {
 const isManager = computed(() => {
   return userData.value?.role === 'admin_doctor'
 })
+
+/* ───────────────────────────── Profile picture ───────────────────────────── */
+
+const photoInput = ref<HTMLInputElement | null>(null)
+const photoUploading = ref(false)
+
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+
+function pickPhoto() {
+  if (photoUploading.value) return
+  photoInput.value?.click()
+}
+
+async function onPhotoPicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  // Reset so choosing the same file again still fires `change`.
+  input.value = ''
+  if (!file) return
+
+  if (!PHOTO_TYPES.includes(file.type)) {
+    toast.error(t('myProfile.photoInvalidType'))
+    return
+  }
+
+  if (file.size > PHOTO_MAX_BYTES) {
+    toast.error(t('myProfile.photoTooLarge'))
+    return
+  }
+
+  photoUploading.value = true
+  try {
+    const body = new FormData()
+    body.append('file', file, file.name)
+    await apiFetch('/api/users/me/photo', { method: 'POST', body })
+    // Re-read the user so the new versioned URL reaches every avatar.
+    await refreshUser()
+    toast.success(t('myProfile.photoUploaded'))
+  } catch {
+    toast.error(t('myProfile.photoUploadError'))
+  } finally {
+    photoUploading.value = false
+  }
+}
+
+async function removePhoto() {
+  if (photoUploading.value) return
+
+  photoUploading.value = true
+  try {
+    await apiFetch('/api/users/me/photo', { method: 'DELETE' })
+    await refreshUser()
+    toast.success(t('myProfile.photoRemoved'))
+  } catch {
+    toast.error(t('myProfile.photoRemoveError'))
+  } finally {
+    photoUploading.value = false
+  }
+}
 
 const showActiveBookings = ref(true)
 const visibilityLoading = ref(false)
@@ -884,12 +991,15 @@ definePageMeta({
 }
 
 .pf-hero__avatar {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 4.5rem;
   height: 4.5rem;
   flex-shrink: 0;
+  padding: 0;
+  overflow: hidden;
   border-radius: 1.375rem;
   background: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.28);
@@ -898,6 +1008,90 @@ definePageMeta({
   font-size: 1.75rem;
   font-weight: 800;
   letter-spacing: -0.02em;
+  color: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.14s ease;
+}
+
+.pf-hero__avatar:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.pf-hero__avatar:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pf-hero__avatar:disabled {
+  cursor: progress;
+}
+
+.pf-hero__avatar-img {
+  --ua-bg: transparent;
+  --ua-fg: #ffffff;
+  --ua-font-size: 1.75rem;
+}
+
+.pf-hero__avatar-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.45);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.pf-hero__avatar:hover .pf-hero__avatar-overlay,
+.pf-hero__avatar:focus-visible .pf-hero__avatar-overlay,
+.pf-hero__avatar:disabled .pf-hero__avatar-overlay {
+  opacity: 1;
+}
+
+.pf-hero__file {
+  display: none;
+}
+
+.pf-hero__photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.pf-hero__photo-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.pf-hero__photo-link:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+.pf-hero__photo-link:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.pf-hero__photo-link--danger {
+  color: #ffd7d7;
+}
+
+.pf-hero__photo-hint {
+  opacity: 0.7;
 }
 
 .pf-hero__copy {

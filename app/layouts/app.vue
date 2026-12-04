@@ -28,7 +28,14 @@
       <div class="app-rail__spacer" />
 
       <div v-if="ready && user" class="app-rail__user">
-        <span class="app-avatar" style="width: 38px; height: 38px; font-size: 13px;">{{ initials }}</span>
+        <span class="app-avatar" style="width: 38px; height: 38px; font-size: 13px; padding: 0; overflow: hidden;">
+          <UserAvatar
+            :user-id="user.id"
+            :name="user.fullName"
+            :photo-url="user.photoUrl"
+            rounded="full"
+          />
+        </span>
         <span style="min-width: 0;">
           <span style="display: block; font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ user.fullName }}</span>
           <span style="font-size: 11.5px;" class="app-muted">{{ roleLabel }}</span>
@@ -91,7 +98,6 @@ const pageTitle = computed(() => route.meta.appTitleKey ? t(String(route.meta.ap
 const pageSubtitle = computed(() => route.meta.appSubtitleKey ? t(String(route.meta.appSubtitleKey)) : (route.meta.appSubtitle ? String(route.meta.appSubtitle) : ''))
 const backTo = computed(() => (route.meta.appBack ? String(route.meta.appBack) : ''))
 
-const initials = computed(() => (user.value?.fullName || '').trim().slice(0, 2) || '؟')
 const roleLabel = computed(() => {
   const map: Record<string, string> = {
     admin_doctor: 'مدیر کلینیک',

@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <v-locale-provider :rtl="locale === 'fa'">
     <v-app class="app-vuetify">
       <!-- Boot: the shell and page mount client-side so the auth store can
@@ -171,7 +171,14 @@
                 :title="userName"
                 @click="onNavigate"
               >
-                <span class="app-avatar app-avatar--sm">{{ userInitial }}</span>
+                <span class="app-avatar app-avatar--sm" style="padding: 0; overflow: hidden; --ua-font-size: 11px;">
+                  <UserAvatar
+                    :user-id="user?.id"
+                    :name="user?.fullName"
+                    :photo-url="user?.photoUrl"
+                    rounded="full"
+                  />
+                </span>
                 <span class="app-user__text">
                   <span class="app-user__name">{{ userName }}</span>
                   <span class="app-user__role">{{ roleLabel }}</span>
@@ -375,9 +382,15 @@
                       :aria-label="t('layout.account')"
                       aria-haspopup="menu"
                       :aria-expanded="openPopover === 'account'"
+                      style="padding: 0; overflow: hidden; --ua-font-size: 11px;"
                       @click="togglePopover('account')"
                     >
-                      {{ userInitial }}
+                      <UserAvatar
+                        :user-id="user?.id"
+                        :name="user?.fullName"
+                        :photo-url="user?.photoUrl"
+                        rounded="full"
+                      />
                     </button>
 
                     <transition name="app-pop">
@@ -388,7 +401,14 @@
                         :aria-label="t('layout.account')"
                       >
                         <div class="app-popover__identity">
-                          <span class="app-avatar app-avatar--md">{{ userInitial }}</span>
+                          <span class="app-avatar app-avatar--md" style="padding: 0; overflow: hidden; --ua-font-size: 11px;">
+                            <UserAvatar
+                              :user-id="user?.id"
+                              :name="user?.fullName"
+                              :photo-url="user?.photoUrl"
+                              rounded="full"
+                            />
+                          </span>
                           <span class="app-popover__identity-copy">
                             <span class="app-popover__identity-name">{{ userName }}</span>
                             <span class="app-popover__identity-sub">{{ accountContact }}</span>
@@ -1079,10 +1099,6 @@ const roleLabel = computed(() => {
   return currentRole ? roles[currentRole] || t('layout.systemUser') : t('layout.systemUser')
 })
 
-const userInitial = computed(() => {
-  const name = user.value?.fullName?.trim()
-  return name ? name.charAt(0) : 'U'
-})
 
 const userName = computed(() => user.value?.fullName || t('layout.guestUser'))
 const accountContact = computed(() => user.value?.email || user.value?.phone || roleLabel.value)

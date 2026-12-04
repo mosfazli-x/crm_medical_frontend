@@ -1,511 +1,435 @@
 <template>
-  <div class="bk" :dir="dir">
-    <!-- ══════════ Public header ══════════ -->
-    <header class="bk__bar">
-      <div class="bk__bar-in">
-        <NuxtLink to="/" class="bk__brand">
-          <span class="bk__brand-mark">
-            <v-icon size="18">mdi-stethoscope</v-icon>
-          </span>
-          <span class="bk__brand-text">
-            <strong>{{ t('booking.clinicName') }}</strong>
-            <small>{{ t('booking.clinicTagline') }}</small>
-          </span>
-        </NuxtLink>
+  <div class="bk" :dir="dir" :lang="lang">
+    <!-- Soft ambient wash behind the sheet -->
+    <div class="bk-wash" aria-hidden="true" />
 
-        <div class="bk__bar-tools">
-          <button type="button" class="asa-btn asa-btn--ghost asa-btn--sm bk__bar-back"
-            :aria-label="t('booking.backToSite')" :title="t('booking.backToSite')" @click="goBack">
-            <v-icon size="15" class="stroke-current">mdi-arrow-{{ isRtl ? 'right' : 'left' }}</v-icon>
-            <span>{{ t('booking.backToSite') }}</span>
-          </button>
+    <!-- ── Top bar ───────────────────────────────────────────── -->
+    <header class="bk-bar">
+      <button type="button" class="bk-bar__back" @click="goBack">
+        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+          <path
+            d="M15 5 8 12l7 7"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span>{{ t('booking.back') }}</span>
+      </button>
 
-          <button type="button" class="asa-btn asa-btn--ghost asa-btn--sm" :aria-label="t('booking.switchLanguage')"
-            :title="t('booking.switchLanguage')" @click="toggleLang">
-            <v-icon size="15">mdi-translate</v-icon>
-            <span>{{ otherLangLabel }}</span>
-          </button>
-        </div>
-      </div>
+      <NuxtLink to="/" class="bk-bar__brand">
+        <span class="bk-bar__mono">{{ monogram }}</span>
+        <span class="bk-bar__name">{{ t('booking.clinicName') }}</span>
+      </NuxtLink>
+
+      <button type="button" class="bk-bar__lang" :aria-label="t('booking.switchLanguage')" @click="toggleLang">
+        {{ otherLangLabel }}
+      </button>
     </header>
 
-    <main class="bk__main">
-      <!-- ══════════ Title ══════════ -->
-      <div class="bk__intro">
-        <h1 class="bk__title">{{ t('booking.title') }}</h1>
-        <p class="bk__subtitle">{{ subtitle }}</p>
-      </div>
-
-      <!-- ══════════ Stepper ══════════ -->
-      <nav class="bk__steps" :aria-label="t('booking.title')">
-        <ol class="bk__steps-list">
-          <li v-for="(s, i) in visibleSteps" :key="s.key" class="bk__step" :class="{
-            'bk__step--on': i === stepIndex,
-            'bk__step--done': i < stepIndex,
-          }">
-            <button type="button" class="bk__step-btn" :disabled="i > stepIndex"
-              :aria-current="i === stepIndex ? 'step' : undefined" @click="goToStep(i)">
-              <span class="bk__step-dot">
-                <v-icon v-if="i < stepIndex" size="12">mdi-check</v-icon>
-                <template v-else>{{ pn(i + 1) }}</template>
-              </span>
-              <span class="bk__step-label">{{ t(s.labelKey) }}</span>
-            </button>
-          </li>
-        </ol>
-        <div class="bk__progress" aria-hidden="true">
-          <span :style="{ width: `${progressPercent}%` }" />
-        </div>
-        <p class="bk__counter">{{ t('booking.stepCounter', {
-          current: pn(stepIndex + 1), total: pn(visibleSteps.length)
-          }) }}
-        </p>
-      </nav>
-
-      <!-- ══════════ Selection summary rail ══════════ -->
-      <aside v-if="showRail" class="bk__rail">
-        <div v-for="item in railItems" :key="item.key" class="bk__rail-item">
-          <span class="asa-tint asa-tint--sm" :class="item.tint">
-            <v-icon size="14" class="fill-current">{{ item.icon }}</v-icon>
-          </span>
-          <span class="bk__rail-copy">
-            <span class="bk__rail-label">{{ item.label }}</span>
-            <span class="bk__rail-value">{{ item.value }}</span>
-          </span>
-        </div>
-      </aside>
-
-      <!-- ══════════ Step panel ══════════ -->
-      <section v-show="!success" ref="panelEl" class="bk__panel asa-card" tabindex="-1" :aria-busy="busy">
-        <!-- ───── 0 · Service ───── -->
-        <template v-if="step === 'service'">
-          <div class="bk__panel-head">
-            <h2 class="bk__panel-title">{{ t('booking.selectService') }}</h2>
-            <p class="bk__panel-desc">{{ t('booking.selectServiceDesc') }}</p>
-          </div>
-
-          <div v-if="servicesLoading" class="bk__grid">
-            <div v-for="n in 4" :key="n" class="asa-card asa-skel bk__skel-card" />
-          </div>
-
-          <div v-else-if="servicesError" class="pf-empty">
-            <span class="asa-tint asa-tint--rose pf-tint-lg">
-              <v-icon size="24" class="fill-current">mdi-alert-circle</v-icon>
-            </span>
-            <div>
-              <p class="pf-empty__title">{{ t('booking.loadFailed') }}</p>
-              <p class="pf-empty__desc">{{ servicesError }}</p>
-            </div>
-            <div class="pf-empty__actions">
-              <button class="asa-btn asa-btn--primary" @click="fetchServices">
-                <v-icon size="16" class="stroke-current">mdi-refresh</v-icon>
-                <span>{{ t('booking.retry') }}</span>
-              </button>
-            </div>
-          </div>
-
-          <div v-else-if="!services.length" class="pf-empty">
-            <span class="asa-tint asa-tint--teal pf-tint-lg">
-              <v-icon size="24" class="fill-current">mdi-stethoscope</v-icon>
-            </span>
-            <div>
-              <p class="pf-empty__title">{{ t('booking.noServices') }}</p>
-              <p class="pf-empty__desc">{{ t('booking.noServicesDesc') }}</p>
-            </div>
-          </div>
-
-          <ul v-else class="bk__grid">
-            <li v-for="svc in services" :key="svc.name">
-              <button type="button" class="bk__tile" @click="selectService(svc)">
-                <span class="bk__tile-top">
-                  <span class="bk__tile-title">{{ svc.name }}</span>
-                  <span class="asa-pill asa-pill--teal">{{ pn(svc.doctors.length) }} {{ t('booking.doctorsSuffix')
-                    }}</span>
-                </span>
-                <span class="bk__tile-desc">{{ t('booking.serviceByDoctors', { count: pn(svc.doctors.length) })
-                  }}</span>
-              </button>
-            </li>
-          </ul>
-        </template>
-
-        <!-- ───── 1 · Doctor ───── -->
-        <template v-else-if="step === 'doctor'">
-          <div class="bk__panel-head">
-            <h2 class="bk__panel-title">{{ t('booking.selectDoctor') }}</h2>
-            <p class="bk__panel-desc">{{ t('booking.selectDoctorDesc') }}</p>
-          </div>
-
-          <p v-if="selectedService" class="bk__context">
-            <v-icon size="15" class="stroke-current">mdi-filter-variant</v-icon>
-            <span>{{ selectedService.name }}</span>
-          </p>
-
-          <div v-if="doctorsLoading" class="bk__grid">
-            <div v-for="n in 3" :key="n" class="asa-card asa-skel bk__skel-card" />
-          </div>
-
-          <div v-else-if="!doctorsInService.length" class="pf-empty">
-            <span class="asa-tint asa-tint--amber pf-tint-lg">
-              <v-icon size="24" class="fill-current">mdi-account-off</v-icon>
-            </span>
-            <div>
-              <p class="pf-empty__title">{{ t('booking.noDoctors') }}</p>
-              <p class="pf-empty__desc">{{ t('booking.noDoctorsDesc') }}</p>
-            </div>
-            <div class="pf-empty__actions">
-              <button class="asa-btn asa-btn--ghost asa-btn--sm" @click="goToStepByKey('service')">
-                <v-icon size="15" class="stroke-current">mdi-arrow-right</v-icon>
-                <span>{{ t('booking.changeService') }}</span>
-              </button>
-            </div>
-          </div>
-
-          <ul v-else class="bk__grid">
-            <li v-for="doc in doctorsInService" :key="doc.doctorId + doc.visitTypeId">
-              <button type="button" class="bk__tile bk__tile--doc" @click="selectDoctor(doc)">
-                <span class="bk__avatar" :style="doc.color ? { background: doc.color, color: doc.onColor } : undefined"
-                  aria-hidden="true">{{ getInitials(doc.doctorName) }}</span>
-                <span class="bk__tile-body">
-                  <span class="bk__tile-title">{{ doc.doctorName }}</span>
-                  <span v-if="doc.name" class="bk__tile-desc">{{ doc.name }}</span>
-                  <span class="bk__tile-meta">
-                    <span v-if="doc.durationMinutes" class="asa-pill asa-pill--indigo">
-                      {{ pn(doc.durationMinutes) }} {{ t('booking.minutes') }}
-                    </span>
-                    <span v-if="doc.price" class="asa-pill asa-pill--green">
-                      {{ formatPrice(doc.price) }}
-                    </span>
-                  </span>
-                </span>
-              </button>
-            </li>
-          </ul>
-        </template>
-
-        <!-- ───── 2 · Visit type + date ───── -->
-        <template v-else-if="step === 'date'">
-          <div class="bk__panel-head">
-            <h2 class="bk__panel-title">{{ t('booking.pickDate') }}</h2>
-            <p class="bk__panel-desc">{{ t('booking.pickDateDesc') }}</p>
-          </div>
-
-          <p v-if="activeDoctor" class="bk__context">
-            <v-icon size="15" class="stroke-current">mdi-account-heart-outline</v-icon>
-            <span>{{ t('booking.bookWithDoctor', { doctor: activeDoctor }) }}</span>
-          </p>
-
-          <!-- Visit type picker -->
-          <div class="asa-sec">
-            <p class="asa-sec__label">{{ t('booking.visitType') }}</p>
-
-            <div v-if="visitTypesLoading" class="bk__chips">
-              <span v-for="n in 3" :key="n" class="asa-skel bk__chip-skel" />
-            </div>
-
-            <div v-else-if="!visitTypes.length" class="pf-empty">
-              <span class="asa-tint asa-tint--amber pf-tint-lg">
-                <v-icon size="22" class="fill-current">mdi-tag-alert-outline</v-icon>
-              </span>
-              <div>
-                <p class="pf-empty__title">{{ t('booking.noVisitTypes') }}</p>
-                <p class="pf-empty__desc">{{ t('booking.noVisitTypesDesc') }}</p>
-              </div>
-            </div>
-
-            <div v-else class="pf-seg bk__segs" role="radiogroup" :aria-label="t('booking.visitType')">
-              <button v-for="vt in visitTypes" :key="vt.id" type="button" role="radio" class="pf-seg__btn bk__seg"
-                :class="{ 'pf-seg__btn--on': selectedVisitType?.id === vt.id }"
-                :aria-checked="selectedVisitType?.id === vt.id" @click="selectVisitType(vt)">
-                <span class="bk__seg-text">{{ vt.name }}</span>
-                <span v-if="vt.price" class="bk__seg-price">{{ formatPrice(vt.price) }}</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Calendar -->
-          <div class="asa-sec">
-            <p class="asa-sec__label">{{ t('booking.appointmentDate') }}</p>
-            <HijriCalendar v-model="selectedJalaliDate" :marked-dates="markedDates" :loading="calendarLoading"
-              :has-marks="availabilityLoaded" @month-change="onMonthChange" />
-          </div>
-        </template>
-
-        <!-- ───── 3 · Time ───── -->
-        <template v-else-if="step === 'time'">
-          <div class="bk__panel-head">
-            <h2 class="bk__panel-title">{{ t('booking.selectTime') }}</h2>
-            <p class="bk__panel-desc">{{ t('booking.selectTimeDesc', { date: longDate }) }}</p>
-          </div>
-
-          <div v-if="fetchingSlots" class="bk__chips">
-            <span v-for="n in 8" :key="n" class="asa-skel bk__chip-skel" />
-          </div>
-
-          <div v-else-if="slotsError" class="pf-empty">
-            <span class="asa-tint asa-tint--rose pf-tint-lg">
-              <v-icon size="24" class="fill-current">mdi-alert-circle</v-icon>
-            </span>
-            <div>
-              <p class="pf-empty__title">{{ t('booking.loadFailed') }}</p>
-              <p class="pf-empty__desc">{{ slotsError }}</p>
-            </div>
-            <div class="pf-empty__actions">
-              <button class="asa-btn asa-btn--primary" @click="fetchSlots">
-                <v-icon size="16" class="stroke-current">mdi-refresh</v-icon>
-                <span>{{ t('booking.retry') }}</span>
-              </button>
-            </div>
-          </div>
-
-          <div v-else-if="!availableSlots.length" class="pf-empty">
-            <span class="asa-tint asa-tint--teal pf-tint-lg">
-              <v-icon size="24" class="fill-current">mdi-calendar-blank-outline</v-icon>
-            </span>
-            <div>
-              <p class="pf-empty__title">{{ t('booking.noSlotsForDay') }}</p>
-              <p class="pf-empty__desc">{{ t('booking.noSlotsFoundDesc') }}</p>
-            </div>
-            <div class="pf-empty__actions">
-              <button class="asa-btn asa-btn--ghost asa-btn--sm" @click="goToStepByKey('date')">
-                <v-icon size="15" class="stroke-current">mdi-calendar-month-outline</v-icon>
-                <span>{{ t('booking.pickAnotherDate') }}</span>
-              </button>
-            </div>
-          </div>
-
-          <div v-else class="bk__slots-head">
-            <p class="pf-info-label">{{ t('booking.freeSlotCount', { count: pn(availableSlots.length) }) }}</p>
-            <div v-if="selectedSlot" class="asa-pill asa-pill--teal">
-              <v-icon size="12" class="stroke-current">mdi-check-circle</v-icon>
-              <span>{{ selectedSlot.startTime }} — {{ selectedSlot.endTime }}</span>
-            </div>
-          </div>
-
-          <div v-if="availableSlots.length" class="bk__slots">
-            <button v-for="slot in availableSlots" :key="slot.startTime" type="button" class="bk__slot"
-              :class="{ 'bk__slot--on': selectedSlot?.startTime === slot.startTime }"
-              :aria-pressed="selectedSlot?.startTime === slot.startTime" @click="selectSlot(slot)">
-              <span class="bk__slot-time">{{ slot.startTime }}</span>
-              <span class="bk__slot-end">{{ slot.endTime }}</span>
-            </button>
-          </div>
-        </template>
-
-        <!-- ───── 4 · Patient details ───── -->
-        <template v-else-if="step === 'info'">
-          <div class="bk__panel-head">
-            <h2 class="bk__panel-title">{{ t('booking.patientInfo') }}</h2>
-            <p class="bk__panel-desc">{{ t('booking.patientInfoDesc') }}</p>
-          </div>
-
-          <div class="pf-info-grid bk__visit">
-            <div class="pf-info-cell">
-              <p class="pf-info-label">{{ t('booking.visitDate') }}</p>
-              <p class="pf-info-value">{{ longDate }}</p>
-            </div>
-            <div class="pf-info-cell">
-              <p class="pf-info-label">{{ t('booking.visitTime') }}</p>
-              <p class="pf-info-value">{{ selectedSlot ? `${selectedSlot.startTime} ${t('booking.timeTo')}
-                ${selectedSlot.endTime}` : '—' }}</p>
-            </div>
-          </div>
-
-          <div v-if="errorCount" class="asa-alert bk__alert" role="alert">
-            <v-icon size="18" class="stroke-current">mdi-alert-circle-outline</v-icon>
-            <span>{{ t('booking.stepInvalid', { count: pn(errorCount) }) }}</span>
-          </div>
-
-          <form class="bk__form" novalidate @submit.prevent="submit">
-            <div class="bk__field">
-              <label class="asa-field-label" for="bk-firstName">{{ t('booking.firstName') }}</label>
-              <div class="bk__input-wrap">
-                <input id="bk-firstName" v-model.trim="form.firstName" type="text" class="asa-input"
-                  :class="{ 'asa-input--err': errors.firstName }" :placeholder="t('booking.firstNamePlaceholder')"
-                  :aria-invalid="!!errors.firstName"
-                  :aria-describedby="errors.firstName ? 'bk-err-firstName' : undefined" autocomplete="given-name"
-                  @input="clearError('firstName')">
-                <button type="button" class="bk__hand" :aria-label="t('booking.writeByHand')"
-                  :title="t('booking.writeByHand')" @click="openHandwriting('firstName')">
-                  <v-icon size="16" class="stroke-current">mdi-gesture-tap-button</v-icon>
-                </button>
-              </div>
-              <p v-if="errors.firstName" id="bk-err-firstName" class="bk__err">{{ errors.firstName }}</p>
-            </div>
-
-            <div class="bk__field">
-              <label class="asa-field-label" for="bk-lastName">{{ t('booking.lastName') }}</label>
-              <div class="bk__input-wrap">
-                <input id="bk-lastName" v-model.trim="form.lastName" type="text" class="asa-input"
-                  :class="{ 'asa-input--err': errors.lastName }" :placeholder="t('booking.lastNamePlaceholder')"
-                  :aria-invalid="!!errors.lastName" :aria-describedby="errors.lastName ? 'bk-err-lastName' : undefined"
-                  autocomplete="family-name" @input="clearError('lastName')">
-                <button type="button" class="bk__hand" :aria-label="t('booking.writeByHand')"
-                  :title="t('booking.writeByHand')" @click="openHandwriting('lastName')">
-                  <v-icon size="16" class="stroke-current">mdi-gesture-tap-button</v-icon>
-                </button>
-              </div>
-              <p v-if="errors.lastName" id="bk-err-lastName" class="bk__err">{{ errors.lastName }}</p>
-            </div>
-
-            <div class="bk__field">
-              <label class="asa-field-label" for="bk-nationalId">{{ t('booking.nationalId') }}</label>
-              <div class="bk__input-wrap">
-                <input id="bk-nationalId" :value="form.nationalId" type="text" inputmode="numeric" class="asa-input"
-                  :class="{ 'asa-input--err': errors.nationalId }" :placeholder="t('booking.nationalIdPlaceholder')"
-                  :aria-invalid="!!errors.nationalId"
-                  :aria-describedby="errors.nationalId ? 'bk-err-nationalId' : undefined" maxlength="12"
-                  autocomplete="off" @input="onNationalIdInput" @blur="validateField('nationalId')">
-                <button type="button" class="bk__hand" :aria-label="t('booking.writeByHand')"
-                  :title="t('booking.writeByHand')" @click="openHandwriting('nationalId')">
-                  <v-icon size="16" class="stroke-current">mdi-gesture-tap-button</v-icon>
-                </button>
-              </div>
-              <p v-if="errors.nationalId" id="bk-err-nationalId" class="bk__err">{{ errors.nationalId }}</p>
-            </div>
-
-            <div class="bk__field">
-              <label class="asa-field-label" for="bk-phone">{{ t('booking.phone') }}</label>
-              <div class="bk__input-wrap">
-                <input id="bk-phone" :value="form.phone" type="tel" inputmode="tel" class="asa-input"
-                  :class="{ 'asa-input--err': errors.phone }" :placeholder="t('booking.phonePlaceholder')"
-                  :aria-invalid="!!errors.phone" :aria-describedby="errors.phone ? 'bk-err-phone' : undefined"
-                  autocomplete="tel" @input="onPhoneInput" @blur="validateField('phone')">
-                <button type="button" class="bk__hand" :aria-label="t('booking.writeByHand')"
-                  :title="t('booking.writeByHand')" @click="openHandwriting('phone')">
-                  <v-icon size="16" class="stroke-current">mdi-gesture-tap-button</v-icon>
-                </button>
-              </div>
-              <p v-if="errors.phone" id="bk-err-phone" class="bk__err">{{ errors.phone }}</p>
-            </div>
-          </form>
-        </template>
-
-        <!-- ───── 5 · Review ───── -->
-        <template v-else-if="step === 'review'">
-          <div class="bk__panel-head">
-            <h2 class="bk__panel-title">{{ t('booking.reviewTitle') }}</h2>
-            <p class="bk__panel-desc">{{ t('booking.reviewDesc') }}</p>
-          </div>
-
-          <div class="asa-sec">
-            <p class="asa-sec__label">{{ t('booking.summaryTitle') }}</p>
-            <div class="bk__review">
-              <div class="pf-info-cell">
-                <p class="pf-info-label">{{ t('booking.summary.doctor') }}</p>
-                <p class="pf-info-value">{{ activeDoctor || '—' }}</p>
-              </div>
-              <div class="pf-info-cell">
-                <p class="pf-info-label">{{ t('booking.summary.visitType') }}</p>
-                <p class="pf-info-value">{{ selectedVisitType?.name || '—' }}</p>
-              </div>
-              <div class="pf-info-cell">
-                <p class="pf-info-label">{{ t('booking.summary.date') }}</p>
-                <p class="pf-info-value">{{ longDate }}</p>
-              </div>
-              <div class="pf-info-cell">
-                <p class="pf-info-label">{{ t('booking.summary.time') }}</p>
-                <p class="pf-info-value">{{ selectedSlot ? `${selectedSlot.startTime} ${t('booking.timeTo')}
-                  ${selectedSlot.endTime}` : '—' }}</p>
-              </div>
-              <div class="pf-info-cell">
-                <p class="pf-info-label">{{ t('booking.summary.patient') }}</p>
-                <p class="pf-info-value">{{ fullName }}</p>
-              </div>
-              <div class="pf-info-cell">
-                <p class="pf-info-label">{{ t('booking.summary.phone') }}</p>
-                <p class="pf-info-value" dir="ltr">{{ form.phone }}</p>
-              </div>
-              <div class="pf-info-cell">
-                <p class="pf-info-label">{{ t('booking.summary.nationalId') }}</p>
-                <p class="pf-info-value" dir="ltr">{{ form.nationalId }}</p>
-              </div>
-              <div class="pf-info-cell">
-                <p class="pf-info-label">{{ t('booking.summary.price') }}</p>
-                <p class="pf-info-value">{{ selectedVisitType?.price ? formatPrice(selectedVisitType.price) : '—' }}</p>
-              </div>
-            </div>
-          </div>
-
-          <p class="bk__disclaimer">
-            <v-icon size="15" class="stroke-current">mdi-information-outline</v-icon>
-            <span>{{ t('booking.disclaimer') }}</span>
-          </p>
-        </template>
-      </section>
-
+    <main class="bk-main">
       <!-- ══════════ Success ══════════ -->
-      <section v-if="success" class="bk__panel asa-card bk__success" aria-live="polite">
-        <span class="asa-tint asa-tint--green pf-tint-lg bk__success-mark">
-          <v-icon size="30" class="stroke-current">mdi-check-bold</v-icon>
+      <section v-if="done" class="bk-done" aria-live="polite">
+        <span class="bk-done__ring">
+          <svg viewBox="0 0 52 52" width="46" height="46" aria-hidden="true">
+            <path
+              class="bk-done__check"
+              d="M14 27.5 22 35.5 38 18.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </span>
-        <h2 class="bk__panel-title">{{ t('booking.bookingSuccess') }}</h2>
-        <p class="bk__panel-desc">{{ t('booking.bookingSuccessDesc') }}</p>
 
-        <div class="bk__review bk__success-grid">
-          <div class="pf-info-cell">
-            <p class="pf-info-label">{{ t('booking.visitDate') }}</p>
-            <p class="pf-info-value">{{ longDate }}</p>
-          </div>
-          <div class="pf-info-cell">
-            <p class="pf-info-label">{{ t('booking.visitTypeLabel') }}</p>
-            <p class="pf-info-value">{{ selectedVisitType?.name }}</p>
-          </div>
-          <div class="pf-info-cell">
-            <p class="pf-info-label">{{ t('booking.visitTime') }}</p>
-            <p class="pf-info-value">{{ selectedSlot?.startTime }} {{ t('booking.timeTo') }} {{ selectedSlot?.endTime }}
-            </p>
-          </div>
-          <div class="pf-info-cell">
-            <p class="pf-info-label">{{ t('booking.summary.doctor') }}</p>
-            <p class="pf-info-value">{{ activeDoctor }}</p>
-          </div>
-        </div>
+        <h1 class="bk-done__title">{{ t('booking.doneTitle') }}</h1>
+        <p class="bk-done__lead">{{ t('booking.doneLead') }}</p>
 
-        <div class="pf-empty__actions">
-          <button class="asa-btn asa-btn--primary" @click="resetBooking">
-            <v-icon size="16" class="stroke-current">mdi-calendar-plus</v-icon>
-            <span>{{ t('booking.bookNew') }}</span>
+        <dl class="bk-receipt">
+          <div class="bk-receipt__row">
+            <dt>{{ t('booking.summary.doctor') }}</dt>
+            <dd>{{ doctorName || '—' }}</dd>
+          </div>
+          <div class="bk-receipt__row">
+            <dt>{{ t('booking.summary.visitType') }}</dt>
+            <dd>{{ visitType?.name || '—' }}</dd>
+          </div>
+          <div class="bk-receipt__row">
+            <dt>{{ t('booking.summary.date') }}</dt>
+            <dd>{{ selectedDayLabel || '—' }}</dd>
+          </div>
+          <div class="bk-receipt__row">
+            <dt>{{ t('booking.summary.time') }}</dt>
+            <dd class="bk-num">{{ timeRange(selectedSlot) }}</dd>
+          </div>
+        </dl>
+
+        <div class="bk-done__actions">
+          <button type="button" class="bk-btn bk-btn--primary" @click="reset">
+            {{ t('booking.bookAnother') }}
+          </button>
+          <button type="button" class="bk-btn bk-btn--quiet" @click="goHome">
+            {{ t('booking.backHome') }}
           </button>
         </div>
       </section>
 
-      <!-- ══════════ Actions ══════════ -->
-      <footer v-if="!success" class="bk__actions">
-        <button v-if="stepIndex > 0" type="button" class="asa-btn asa-btn--ghost" :disabled="busy"
-          @click="goToStep(stepIndex - 1)">
-          <v-icon size="16" class="stroke-current">mdi-arrow-{{ isRtl ? 'right' : 'left' }}</v-icon>
-          <span>{{ t('booking.back') }}</span>
-        </button>
-        <span v-else />
+      <!-- ══════════ Booking flow ══════════ -->
+      <div v-else class="bk-sheet">
+        <!-- Progress -->
+        <div
+          class="bk-progress"
+          role="progressbar"
+          :aria-label="t('booking.progressLabel')"
+          :aria-valuemin="1"
+          :aria-valuemax="totalSteps"
+          :aria-valuenow="stepIndex + 1"
+          :aria-valuetext="t('booking.stepLabel', { current: pn(stepIndex + 1), total: pn(totalSteps) })"
+        >
+          <span
+            v-for="n in totalSteps"
+            :key="n"
+            class="bk-progress__seg"
+            :class="{ 'is-on': n <= stepIndex + 1 }"
+          />
+        </div>
 
-        <button v-if="step === 'review'" type="button" class="asa-btn asa-btn--primary bk__confirm"
-          :disabled="submitting" @click="submit">
-          <v-icon v-if="submitting" size="16" class="pf-spin">mdi-loading</v-icon>
-          <v-icon v-else size="16" class="stroke-current">mdi-check-circle-outline</v-icon>
-          <span>{{ submitting ? t('booking.submitting') : t('booking.confirmBooking') }}</span>
-        </button>
+        <!-- Headline -->
+        <header class="bk-head">
+          <Transition name="bk-fade" mode="out-in">
+            <div :key="step">
+              <h1 class="bk-title">{{ heading }}</h1>
+              <p class="bk-lead">{{ lead }}</p>
+            </div>
+          </Transition>
+        </header>
 
-        <button v-else type="button" class="asa-btn asa-btn--primary" :disabled="!canGoNext" @click="goNext">
-          <span>{{ t('booking.continue') }}</span>
-          <v-icon size="16" class="stroke-current">mdi-arrow-{{ isRtl ? 'left' : 'right' }}</v-icon>
-        </button>
-      </footer>
+        <p class="bk-sr" aria-live="polite">
+          {{ t('booking.stepLabel', { current: pn(stepIndex + 1), total: pn(totalSteps) }) }}
+        </p>
+
+        <!-- Panel -->
+        <Transition name="bk-swap" mode="out-in" @after-enter="focusPanel">
+          <section :key="step" ref="panelEl" class="bk-panel" tabindex="-1">
+
+            <!-- ─── Service ─────────────────────────────────── -->
+            <template v-if="step === 'service'">
+              <div v-if="servicesLoading" class="bk-stack" aria-busy="true">
+                <div v-for="n in 4" :key="n" class="bk-skel" />
+              </div>
+
+              <div v-else-if="servicesError" class="bk-empty">
+                <p class="bk-empty__title">{{ t('booking.loadFailed') }}</p>
+                <p class="bk-empty__lead">{{ servicesError }}</p>
+                <button type="button" class="bk-btn bk-btn--quiet" @click="fetchServices">
+                  {{ t('booking.retry') }}
+                </button>
+              </div>
+
+              <div v-else-if="!bookableServices.length" class="bk-empty">
+                <p class="bk-empty__title">{{ t('booking.noServices') }}</p>
+                <p class="bk-empty__lead">{{ t('booking.noServicesLead') }}</p>
+              </div>
+
+              <ul v-else class="bk-stack">
+                <li v-for="group in bookableServices" :key="group.name">
+                  <button type="button" class="bk-row" @click="pickService(group)">
+                    <span class="bk-row__body">
+                      <span class="bk-row__title">{{ group.name }}</span>
+                      <span class="bk-row__meta">
+                        {{ doctorCountLabel(group.doctors.length) }}
+                        <template v-if="priceRange(group.doctors)">
+                          · {{ priceRange(group.doctors) }}
+                        </template>
+                      </span>
+                    </span>
+                    <span class="bk-row__chevron" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="18" height="18">
+                        <path
+                          d="M9 5l7 7-7 7"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.9"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            </template>
+
+            <!-- ─── Doctor ──────────────────────────────────── -->
+            <template v-else-if="step === 'doctor'">
+              <ul class="bk-stack">
+                <li v-for="doc in serviceDoctors" :key="doc.doctorId + doc.visitTypeId">
+                  <button type="button" class="bk-row bk-row--person" @click="pickDoctor(doc)">
+                    <span
+                      class="bk-avatar"
+                      :style="{ background: doc.color || undefined, color: doc.onColor }"
+                      aria-hidden="true"
+                    >{{ initials(doc.doctorName) }}</span>
+                    <span class="bk-row__body">
+                      <span class="bk-row__title">{{ doc.doctorName }}</span>
+                      <span class="bk-row__meta">
+                        {{ metaFor(doc.doctorId)?.specialty || doc.name }}
+                        · {{ durationLabel(doc.durationMinutes) }}
+                      </span>
+                    </span>
+                    <span class="bk-row__chevron" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="18" height="18">
+                        <path
+                          d="M9 5l7 7-7 7"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.9"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            </template>
+
+            <!-- ─── Date & time ─────────────────────────────── -->
+            <template v-else-if="step === 'time'">
+              <!-- Visit type (only when the doctor offers more than one) -->
+              <div v-if="visitTypes.length > 1" class="bk-block">
+                <p class="bk-label">{{ t('booking.selectVisitType') }}</p>
+                <div class="bk-chips">
+                  <button
+                    v-for="vt in visitTypes"
+                    :key="vt.id"
+                    type="button"
+                    class="bk-chip"
+                    :class="{ 'is-on': visitTypeId === vt.id }"
+                    :aria-pressed="visitTypeId === vt.id"
+                    @click="visitTypeId = vt.id"
+                  >
+                    {{ vt.name }}
+                  </button>
+                </div>
+              </div>
+
+              <!-- Date strip -->
+              <div class="bk-block">
+                <p class="bk-label">{{ t('booking.dateLabel') }}</p>
+
+                <div class="bk-days" role="group" :aria-label="t('booking.dateLabel')">
+                  <button
+                    v-for="day in dayCells"
+                    :key="day.gregorian"
+                    type="button"
+                    class="bk-day"
+                    :class="{ 'is-on': selectedDay === day.gregorian, 'is-off': day.known && !day.hasSlots }"
+                    :disabled="day.known && !day.hasSlots"
+                    :aria-pressed="selectedDay === day.gregorian"
+                    :aria-label="day.longLabel"
+                    @click="selectDay(day.gregorian)"
+                  >
+                    <span class="bk-day__week">{{ day.shortLabel }}</span>
+                    <span class="bk-day__num bk-num">{{ pn(day.dayNumber) }}</span>
+                    <span v-if="day.hasSlots" class="bk-day__dot" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <button
+                  v-if="!availabilityLoading"
+                  type="button"
+                  class="bk-more"
+                  @click="extendWindow"
+                >
+                  {{ t('booking.moreDates') }}
+                </button>
+              </div>
+
+              <!-- Time grid -->
+              <div class="bk-block">
+                <p class="bk-label">
+                  {{ t('booking.timeLabel') }}
+                  <span v-if="selectedDayLabel" class="bk-label__aside">· {{ selectedDayLabel }}</span>
+                </p>
+
+                <div v-if="!availabilityLoaded || slotsLoading" class="bk-stack" aria-busy="true">
+                  <div class="bk-skel bk-skel--short" />
+                  <div class="bk-skel bk-skel--short" />
+                </div>
+
+                <div v-else-if="!availableDayCount" class="bk-empty bk-empty--inline">
+                  <p class="bk-empty__title">{{ t('booking.availabilityEmpty') }}</p>
+                  <p class="bk-empty__lead">{{ t('booking.availabilityEmptyDesc') }}</p>
+                </div>
+
+                <div v-else-if="slotsError" class="bk-empty bk-empty--inline">
+                  <p class="bk-empty__lead">{{ slotsError }}</p>
+                  <button type="button" class="bk-btn bk-btn--quiet" @click="fetchSlots">
+                    {{ t('booking.retry') }}
+                  </button>
+                </div>
+
+                <div v-else-if="!slotGroups.length" class="bk-empty bk-empty--inline">
+                  <p class="bk-empty__title">{{ t('booking.noTimesTitle') }}</p>
+                  <p class="bk-empty__lead">{{ t('booking.noTimesDesc') }}</p>
+                </div>
+
+                <div v-else class="bk-times">
+                  <div v-for="group in slotGroups" :key="group.key" class="bk-timegroup">
+                    <p class="bk-timegroup__label">{{ group.label }}</p>
+                    <div class="bk-chips">
+                      <button
+                        v-for="slot in group.slots"
+                        :key="slot.startTime"
+                        type="button"
+                        class="bk-chip bk-chip--time bk-num"
+                        :class="{ 'is-on': selectedSlot?.startTime === slot.startTime }"
+                        :aria-pressed="selectedSlot?.startTime === slot.startTime"
+                        @click="selectSlot(slot)"
+                      >
+                        {{ pn(slot.startTime) }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </template>
+
+            <!-- ─── Details ─────────────────────────────────── -->
+            <template v-else>
+              <div class="bk-summary">
+                <p class="bk-summary__label">{{ t('booking.summaryHeading') }}</p>
+                <dl class="bk-summary__grid">
+                  <div>
+                    <dt>{{ t('booking.summary.doctor') }}</dt>
+                    <dd>{{ doctorName || '—' }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t('booking.summary.visitType') }}</dt>
+                    <dd>{{ visitType?.name || '—' }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t('booking.summary.date') }}</dt>
+                    <dd>{{ selectedDayLabel || '—' }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t('booking.summary.time') }}</dt>
+                    <dd class="bk-num">{{ timeRange(selectedSlot) }}</dd>
+                  </div>
+                </dl>
+                <button type="button" class="bk-summary__edit" @click="goTo('time')">
+                  {{ t('booking.editSelection') }}
+                </button>
+              </div>
+
+              <div class="bk-fields">
+                <label class="bk-field">
+                  <span class="bk-field__label">{{ t('booking.firstName') }}</span>
+                  <input
+                    v-model="form.firstName"
+                    class="bk-field__input"
+                    :class="{ 'is-err': errors.firstName }"
+                    type="text"
+                    autocomplete="given-name"
+                    :placeholder="t('booking.firstNamePlaceholder')"
+                    :aria-invalid="!!errors.firstName"
+                    @blur="touch('firstName')"
+                  >
+                  <span v-if="errors.firstName" class="bk-field__err">{{ errors.firstName }}</span>
+                </label>
+
+                <label class="bk-field">
+                  <span class="bk-field__label">{{ t('booking.lastName') }}</span>
+                  <input
+                    v-model="form.lastName"
+                    class="bk-field__input"
+                    :class="{ 'is-err': errors.lastName }"
+                    type="text"
+                    autocomplete="family-name"
+                    :placeholder="t('booking.lastNamePlaceholder')"
+                    :aria-invalid="!!errors.lastName"
+                    @blur="touch('lastName')"
+                  >
+                  <span v-if="errors.lastName" class="bk-field__err">{{ errors.lastName }}</span>
+                </label>
+
+                <label class="bk-field">
+                  <span class="bk-field__label">{{ t('booking.nationalId') }}</span>
+                  <input
+                    :value="form.nationalId"
+                    class="bk-field__input bk-num"
+                    :class="{ 'is-err': errors.nationalId }"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    maxlength="10"
+                    dir="ltr"
+                    :placeholder="t('booking.nationalIdPlaceholder')"
+                    :aria-invalid="!!errors.nationalId"
+                    @input="onNationalIdInput"
+                    @blur="touch('nationalId')"
+                  >
+                  <span v-if="errors.nationalId" class="bk-field__err">{{ errors.nationalId }}</span>
+                </label>
+
+                <label class="bk-field">
+                  <span class="bk-field__label">{{ t('booking.phone') }}</span>
+                  <input
+                    :value="form.phone"
+                    class="bk-field__input bk-num"
+                    :class="{ 'is-err': errors.phone }"
+                    type="tel"
+                    inputmode="tel"
+                    autocomplete="tel"
+                    maxlength="20"
+                    dir="ltr"
+                    :placeholder="t('booking.phonePlaceholder')"
+                    :aria-invalid="!!errors.phone"
+                    @input="onPhoneInput"
+                    @blur="touch('phone')"
+                  >
+                  <span v-if="errors.phone" class="bk-field__err">{{ errors.phone }}</span>
+                </label>
+              </div>
+            </template>
+          </section>
+        </Transition>
+
+        <!-- Action -->
+        <footer v-if="step === 'details'" class="bk-actions">
+          <button
+            type="button"
+            class="bk-btn bk-btn--primary bk-btn--wide"
+            :disabled="submitting"
+            @click="submit"
+          >
+            <span v-if="!submitting">{{ t('booking.confirmBooking') }}</span>
+            <span v-else class="bk-btn__busy">
+              <span class="bk-spinner" aria-hidden="true" />
+              {{ t('booking.submitting') }}
+            </span>
+          </button>
+          <p class="bk-disclaimer">{{ t('booking.disclaimer') }}</p>
+        </footer>
+      </div>
     </main>
-
-    <HandwritingDialog v-model="handwritingOpen" :label="handwritingLabel" :numeric="handwritingNumeric"
-      @insert="applyHandwriting" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import moment from 'moment-jalaali'
-import HijriCalendar from '~/components/HijriCalendar.vue'
-import HandwritingDialog from '~/components/HandwritingDialog.vue'
-import { useHandwritingFields } from '~/composables/useHandwritingFields'
 import { useLang } from '~/composables/useLang'
 import { useFormatting } from '~/composables/useFormatting'
+
+/* ════════════════════════════════════════════════════════════
+   Setup
+   ════════════════════════════════════════════════════════════ */
 
 const props = defineProps<{
   initialDoctorId?: string
@@ -516,67 +440,21 @@ const { t, locale } = useI18n()
 const router = useRouter()
 const { apiFetch } = useApi()
 const { $toast } = useNuxtApp()
-const { pn, isRtl, toggleLang, lang } = useLang()
-const { formatPrice, formatJalaliLong } = useFormatting()
+const { pn, lang, toggleLang } = useLang()
+const { formatPrice } = useFormatting()
 
-const dir = computed(() => (locale.value === 'fa' ? 'rtl' : 'ltr'))
-const otherLangLabel = computed(() => (lang.value === 'fa' ? t('layout.langEn') : t('layout.langFa')))
+const dir = computed(() => (lang.value === 'fa' ? 'rtl' : 'ltr'))
+/** Compact ISO-style switch label; the full wording lives in the aria-label. */
+const otherLangLabel = computed(() => (lang.value === 'fa' ? 'EN' : 'FA'))
+const monogram = computed(() => (t('booking.clinicName') || 'H').trim().charAt(0).toUpperCase())
 
-function goBack() {
-  if (window.history.length > 1) {
-    router.back()
-  } else {
-    navigateTo('/')
-  }
-}
+const doctorLocked = computed(() => Boolean(props.initialDoctorId))
 
-/* ══════════════════════════════════════════════════════════
-   Step model
-   ══════════════════════════════════════════════════════════ */
+/* ════════════════════════════════════════════════════════════
+   Types
+   ════════════════════════════════════════════════════════════ */
 
-type StepKey = 'service' | 'doctor' | 'date' | 'time' | 'info' | 'review'
-
-const ALL_STEPS: { key: StepKey; labelKey: string }[] = [
-  { key: 'service', labelKey: 'booking.steps.service' },
-  { key: 'doctor', labelKey: 'booking.steps.doctor' },
-  { key: 'date', labelKey: 'booking.steps.date' },
-  { key: 'time', labelKey: 'booking.steps.time' },
-  { key: 'info', labelKey: 'booking.steps.info' },
-  { key: 'review', labelKey: 'booking.steps.review' },
-]
-
-/** Deep links start at the doctor-specific steps and hide the chooser steps. */
-const doctorLocked = computed(() => !!props.initialDoctorId)
-const visibleSteps = computed(() =>
-  doctorLocked.value
-    ? ALL_STEPS.filter((s) => s.key === 'date' || s.key === 'time' || s.key === 'info' || s.key === 'review')
-    : ALL_STEPS
-)
-
-const stepIndex = ref(0)
-const step = computed<StepKey>(
-  () => visibleSteps.value[Math.min(stepIndex.value, visibleSteps.value.length - 1)]!.key
-)
-
-const progressPercent = computed(() => ((stepIndex.value + 1) / visibleSteps.value.length) * 100)
-
-/* Steps after the furthest point reached are only reachable once satisfied. */
-const reachedIndex = ref(0)
-
-function goToStep(index: number) {
-  const clamped = Math.max(0, Math.min(index, visibleSteps.value.length - 1))
-  if (clamped > reachedIndex.value) return
-  stepIndex.value = clamped
-}
-
-function goToStepByKey(key: StepKey) {
-  const index = visibleSteps.value.findIndex((s) => s.key === key)
-  if (index !== -1) goToStep(index)
-}
-
-/* ══════════════════════════════════════════════════════════
-   State
-   ══════════════════════════════════════════════════════════ */
+type StepKey = 'service' | 'doctor' | 'time' | 'details'
 
 interface ServiceDoctor {
   doctorId: string
@@ -587,7 +465,6 @@ interface ServiceDoctor {
   durationMinutes: number
   price: string | null
   color: string | null
-  /** Readable ink for the initials sitting on `color`. */
   onColor: string
 }
 
@@ -596,12 +473,17 @@ interface ServiceGroup {
   doctors: ServiceDoctor[]
 }
 
+interface DoctorMeta {
+  id: string
+  fullName: string | null
+  specialty: string | null
+}
+
 interface VisitType {
   id: string
   name: string
-  description: string | null
   durationMinutes: number
-  price: number | string | null
+  price: string | number | null
 }
 
 interface Slot {
@@ -609,7 +491,15 @@ interface Slot {
   endTime: string
 }
 
-/* Raw payload shapes — the booking API returns snake_case rows. */
+interface DayCell {
+  gregorian: string
+  dayNumber: number
+  shortLabel: string
+  longLabel: string
+  hasSlots: boolean
+  known: boolean
+}
+
 interface ApiServiceDoctor {
   doctorId: string
   doctorName: string
@@ -629,7 +519,8 @@ interface ApiServiceGroup {
 
 interface ApiDoctor {
   id: string
-  fullName: string
+  fullName: string | null
+  specialty?: string | null
 }
 
 interface ApiVisitType {
@@ -638,7 +529,7 @@ interface ApiVisitType {
   description?: string | null
   duration_minutes?: number
   durationMinutes?: number
-  price?: number | string | null
+  price?: string | number | null
   is_active?: boolean
   isActive?: boolean
 }
@@ -648,203 +539,283 @@ interface Envelope<T> {
   data?: T
 }
 
-const services = ref<ServiceGroup[]>([])
-const selectedService = ref<ServiceGroup | null>(null)
-const selectedDoctor = ref<ServiceDoctor | null>(null)
+/* ════════════════════════════════════════════════════════════
+   Step machine
+   ════════════════════════════════════════════════════════════ */
 
-const visitTypes = ref<VisitType[]>([])
-const selectedVisitType = ref<VisitType | null>(null)
-const pendingVisitTypeId = ref<string | null>(props.initialVisitTypeId ?? null)
+const step = ref<StepKey>(doctorLocked.value ? 'time' : 'service')
 
-const availableSlots = ref<Slot[]>([])
-const selectedSlot = ref<Slot | null>(null)
-
-const servicesLoading = ref(true)
-const servicesError = ref('')
-const visitTypesLoading = ref(false)
-const calendarLoading = ref(false)
-const availabilityLoaded = ref(false)
-const fetchingSlots = ref(false)
-const slotsError = ref('')
-const submitting = ref(false)
-const success = ref(false)
-
-const markedDates = ref<string[]>([])
-const panelEl = ref<HTMLElement | null>(null)
-const resolvedDoctorName = ref('')
-
-const todayJalali = moment()
-const selectedJalaliDate = ref(
-  `${todayJalali.jYear()}/${String(todayJalali.jMonth() + 1).padStart(2, '0')}/${String(todayJalali.jDate()).padStart(2, '0')}`
-)
-
-const form = ref({ firstName: '', lastName: '', nationalId: '', phone: '' })
-
-const busy = computed(() =>
-  servicesLoading.value || visitTypesLoading.value || calendarLoading.value || fetchingSlots.value || submitting.value
-)
-
-const activeDoctorId = computed(() => selectedDoctor.value?.doctorId ?? props.initialDoctorId ?? '')
-const activeDoctor = computed(
-  () => resolvedDoctorName.value || selectedDoctor.value?.doctorName || ''
-)
-
-const doctorsInService = computed(() => selectedService.value?.doctors ?? [])
-
-const currentDate = computed(() => {
-  if (!selectedJalaliDate.value) return new Date()
-  const m = moment(selectedJalaliDate.value.replace(/-/g, '/'), 'jYYYY/jMM/jDD')
-  return m.isValid() ? m.toDate() : new Date()
+/** The doctor chooser disappears when the chosen service has one doctor. */
+const visibleSteps = computed<StepKey[]>(() => {
+  if (doctorLocked.value) return ['time', 'details']
+  const base: StepKey[] = ['service', 'doctor', 'time', 'details']
+  const single = selectedService.value && selectedService.value.doctors.length === 1
+  return single ? base.filter((s) => s !== 'doctor') : base
 })
 
-/** Gregorian YYYY-MM-DD, the format the slots endpoint expects. */
-const gregorianDate = computed(() => {
-  const d = currentDate.value
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-})
+const stepIndex = computed(() => Math.max(0, visibleSteps.value.indexOf(step.value)))
+const totalSteps = computed(() => visibleSteps.value.length)
 
-const longDate = computed(() => formatJalaliLong(currentDate.value))
+const canOpen: Record<StepKey, () => boolean> = {
+  service: () => true,
+  doctor: () => Boolean(selectedService.value),
+  time: () => Boolean(activeDoctorId.value),
+  details: () => Boolean(selectedSlot.value && activeDoctorId.value && visitTypeId.value),
+}
 
-const subtitle = computed(() => {
+function goTo(key: StepKey) {
+  if (visibleSteps.value.includes(key) && canOpen[key]()) step.value = key
+}
+
+function next() {
+  const list = visibleSteps.value
+  const index = list.indexOf(step.value)
+  const target = index >= 0 ? list[index + 1] : undefined
+  if (target) step.value = target
+}
+
+function goBack() {
+  const list = visibleSteps.value
+  const index = list.indexOf(step.value)
+  if (index > 0) {
+    step.value = list[index - 1]!
+    return
+  }
+  goHome()
+}
+
+function goHome() {
+  if (typeof window !== 'undefined' && window.history.length > 1) router.back()
+  else navigateTo('/')
+}
+
+const heading = computed(() => {
   switch (step.value) {
-    case 'service': return t('booking.selectServiceDesc')
-    case 'doctor': return t('booking.selectDoctorDesc')
-    case 'date': return t('booking.pickDateDesc')
-    case 'time': return t('booking.selectTimeDesc', { date: longDate.value })
-    case 'info': return t('booking.patientInfoDesc')
-    case 'review': return t('booking.reviewDesc')
-    default: return ''
+    case 'service': return t('booking.chooseServiceTitle')
+    case 'doctor': return t('booking.chooseDoctorTitle')
+    case 'time': return t('booking.chooseTimeTitle')
+    default: return t('booking.detailsTitle')
   }
 })
 
-const fullName = computed(() => `${form.value.firstName} ${form.value.lastName}`.trim())
-
-/* ══════════════════════════════════════════════════════════
-   Validation
-   ══════════════════════════════════════════════════════════ */
-
-type FieldKey = 'firstName' | 'lastName' | 'nationalId' | 'phone'
-const errors = ref<Record<FieldKey, string>>({
-  firstName: '', lastName: '', nationalId: '', phone: '',
+const lead = computed(() => {
+  switch (step.value) {
+    case 'service': return t('booking.chooseServiceLead')
+    case 'doctor': return t('booking.chooseDoctorLead')
+    case 'time': return t('booking.chooseTimeLead')
+    default: return t('booking.detailsLead')
+  }
 })
-const touched = ref<Record<FieldKey, boolean>>({
-  firstName: false, lastName: false, nationalId: false, phone: false,
+
+/* ════════════════════════════════════════════════════════════
+   Selection state
+   ════════════════════════════════════════════════════════════ */
+
+const services = ref<ServiceGroup[]>([])
+const servicesLoading = ref(true)
+const servicesError = ref('')
+const selectedService = ref<ServiceGroup | null>(null)
+const selectedDoctor = ref<ServiceDoctor | null>(null)
+const doctorMeta = ref<Record<string, DoctorMeta>>({})
+const lockedDoctorName = ref('')
+
+const visitTypes = ref<VisitType[]>([])
+const visitTypeId = ref('')
+
+const selectedDay = ref('')
+const slots = ref<Slot[]>([])
+const selectedSlot = ref<Slot | null>(null)
+const slotsLoading = ref(false)
+const slotsError = ref('')
+
+const availability = reactive(new Map<string, boolean>())
+const availabilityLoading = ref(false)
+/** False until the first availability pass finishes, so SSR and the client agree. */
+const availabilityLoaded = ref(false)
+const windowCount = ref(14)
+
+const submitting = ref(false)
+const done = ref(false)
+const panelEl = ref<HTMLElement | null>(null)
+
+const form = ref({ firstName: '', lastName: '', nationalId: '', phone: '' })
+
+/* ════════════════════════════════════════════════════════════
+   Derived
+   ════════════════════════════════════════════════════════════ */
+
+const bookableServices = computed(() => services.value.filter((group) => group.doctors.length > 0))
+const serviceDoctors = computed(() => selectedService.value?.doctors ?? [])
+
+const activeDoctorId = computed(
+  () => selectedDoctor.value?.doctorId ?? props.initialDoctorId ?? '',
+)
+
+const doctorName = computed(
+  () => selectedDoctor.value?.doctorName || lockedDoctorName.value || '',
+)
+
+const visitType = computed(
+  () => visitTypes.value.find((vt) => vt.id === visitTypeId.value) ?? null,
+)
+
+const selectedDayDate = computed(() =>
+  selectedDay.value ? new Date(`${selectedDay.value}T00:00:00`) : null,
+)
+
+/**
+ * The clinic runs on the Jalali calendar, so the long label must be Jalali in
+ * both locales. ICU's own ordering for `fa-IR` puts the year first, which reads
+ * unnaturally, so the parts are composed explicitly.
+ */
+const JALALI_MONTHS = {
+  fa: [
+    'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+    'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند',
+  ],
+  en: [
+    'Farvardin', 'Ordibehesht', 'Khordad', 'Tir', 'Mordad', 'Shahrivar',
+    'Mehr', 'Aban', 'Azar', 'Dey', 'Bahman', 'Esfand',
+  ],
+}
+
+function formatLongDate(date: Date, withYear: boolean): string {
+  const jalali = moment(date)
+  const isFa = lang.value === 'fa'
+  const weekday = new Intl.DateTimeFormat(isFa ? 'fa-IR' : 'en-US', { weekday: 'long' }).format(date)
+  const month = JALALI_MONTHS[isFa ? 'fa' : 'en'][jalali.jMonth()]!
+  const day = jalali.jDate()
+  const year = jalali.jYear()
+
+  if (isFa) {
+    return withYear
+      ? `${weekday} ${pn(day)} ${month} ${pn(year)}`
+      : `${weekday} ${pn(day)} ${month}`
+  }
+
+  return withYear ? `${weekday}, ${month} ${day}, ${year}` : `${weekday}, ${month} ${day}`
+}
+
+const selectedDayLabel = computed(() =>
+  selectedDayDate.value ? formatLongDate(selectedDayDate.value, true) : '',
+)
+
+const availableDayCount = computed(
+  () => dayCells.value.filter((day) => day.hasSlots).length,
+)
+
+const slotGroups = computed(() => {
+  const buckets: Record<'morning' | 'afternoon' | 'evening', Slot[]> = {
+    morning: [],
+    afternoon: [],
+    evening: [],
+  }
+  for (const slot of slots.value) {
+    const hour = Number(slot.startTime.slice(0, 2))
+    if (hour < 12) buckets.morning.push(slot)
+    else if (hour < 17) buckets.afternoon.push(slot)
+    else buckets.evening.push(slot)
+  }
+
+  return [
+    { key: 'morning', label: t('booking.morning'), slots: buckets.morning },
+    { key: 'afternoon', label: t('booking.afternoon'), slots: buckets.afternoon },
+    { key: 'evening', label: t('booking.evening'), slots: buckets.evening },
+  ].filter((group) => group.slots.length > 0)
 })
+
+/* ─── Day strip ─── */
+
+const dayFormatter = computed(
+  () => new Intl.DateTimeFormat(locale.value === 'fa' ? 'fa-IR' : 'en-US', { weekday: 'short' }),
+)
+
+const dayCells = computed<DayCell[]>(() => {
+  const today = startOfToday()
+  const cells: DayCell[] = []
+
+  for (let offset = 0; offset < windowCount.value; offset += 1) {
+    const date = new Date(today)
+    date.setDate(date.getDate() + offset)
+    const gregorian = toDateStr(date)
+    const known = availability.has(gregorian)
+    const hasSlots = availability.get(gregorian) === true
+
+    let shortLabel = dayFormatter.value.format(date)
+    if (offset === 0) shortLabel = t('booking.today')
+    else if (offset === 1) shortLabel = t('booking.tomorrow')
+
+    cells.push({
+      gregorian,
+      dayNumber: moment(date).jDate(),
+      shortLabel,
+      longLabel: formatLongDate(date, false),
+      hasSlots,
+      known,
+    })
+  }
+
+  return cells
+})
+
+/* ════════════════════════════════════════════════════════════
+   Formatting helpers
+   ════════════════════════════════════════════════════════════ */
+
+function startOfToday(): Date {
+  const date = new Date()
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
+function toDateStr(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function initials(name: string): string {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return (parts[0]![0]! + parts[1]![0]!).toUpperCase()
+  return (name || 'DR').slice(0, 2).toUpperCase()
+}
 
 /** Persian and Arabic keyboards emit non-ASCII digits; the API only accepts ASCII. */
 function toAsciiDigits(value: string): string {
   return value
-    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
 }
 
-const nationalIdDigits = computed(() => toAsciiDigits(form.value.nationalId).replace(/\D/g, ''))
-const phoneDigits = computed(() => toAsciiDigits(form.value.phone).replace(/\D/g, ''))
-
-function validateField(field: FieldKey): string {
-  switch (field) {
-    case 'firstName':
-      return form.value.firstName ? '' : t('booking.firstNameRequired')
-    case 'lastName':
-      return form.value.lastName ? '' : t('booking.lastNameRequired')
-    case 'nationalId':
-      if (!nationalIdDigits.value) return t('booking.nationalIdRequired')
-      if (nationalIdDigits.value.length !== 10) return t('booking.nationalIdLength')
-      return ''
-    case 'phone': {
-      if (!phoneDigits.value) return t('booking.phoneRequired')
-      // Accepts 09xxxxxxxxx as well as +98 / 0098 prefixed numbers.
-      const local = phoneDigits.value.replace(/^0098/, '').replace(/^98/, '')
-      return /^09\d{9}$/.test(local) ? '' : t('booking.phoneInvalid')
-    }
-  }
+function durationLabel(minutes: number): string {
+  return t('booking.durationShort', { count: pn(minutes) })
 }
 
-function validateForm(): boolean {
-  let ok = true
-    ; (Object.keys(errors.value) as FieldKey[]).forEach((field) => {
-      touched.value[field] = true
-      const message = validateField(field)
-      errors.value[field] = message
-      if (message) ok = false
-    })
-  return ok
+function doctorCountLabel(count: number): string {
+  return count === 1
+    ? t('booking.serviceDoctorOne')
+    : t('booking.serviceDoctors', { count: pn(count) })
 }
 
-function clearError(field: FieldKey) {
-  if (!touched.value[field]) return
-  errors.value[field] = validateField(field)
+function priceRange(doctors: ServiceDoctor[]): string {
+  const prices = doctors
+    .map((doc) => Number(doc.price))
+    .filter((value) => Number.isFinite(value) && value > 0)
+  if (!prices.length) return ''
+  const lowest = Math.min(...prices)
+  return t('booking.feeFrom', { price: formatPrice(lowest) })
 }
 
-const errorCount = computed(() => Object.values(errors.value).filter(Boolean).length)
-const formValid = computed(() => (Object.keys(errors.value) as FieldKey[]).every((f) => !validateField(f)))
-
-function onNationalIdInput(event: Event) {
-  const raw = (event.target as HTMLInputElement).value
-  form.value.nationalId = toAsciiDigits(raw).replace(/\D/g, '').slice(0, 10)
-  clearError('nationalId')
+function timeRange(slot: Slot | null): string {
+  if (!slot) return '—'
+  return `${pn(slot.startTime)} ${t('booking.timeTo')} ${pn(slot.endTime)}`
 }
 
-function onPhoneInput(event: Event) {
-  const raw = (event.target as HTMLInputElement).value
-  form.value.phone = toAsciiDigits(raw).replace(/[^\d+]/g, '').slice(0, 20)
-  clearError('phone')
+function metaFor(doctorId: string): DoctorMeta | undefined {
+  return doctorMeta.value[doctorId]
 }
 
-/* ══════════════════════════════════════════════════════════
-   Navigation
-   ══════════════════════════════════════════════════════════ */
-
-const canGoNext = computed(() => {
-  switch (step.value) {
-    case 'service': return !!selectedService.value
-    case 'doctor': return !!selectedDoctor.value
-    case 'date': return !!selectedVisitType.value && !!selectedJalaliDate.value
-    case 'time': return !!selectedSlot.value
-    case 'info': return formValid.value
-    default: return false
-  }
-})
-
-function goNext() {
-  if (step.value === 'info' && !validateForm()) {
-    nextTick(() => {
-      document.querySelector<HTMLElement>('.asa-input--err')?.focus()
-    })
-    return
-  }
-  if (!canGoNext.value) return
-
-  stepIndex.value = Math.min(stepIndex.value + 1, visibleSteps.value.length - 1)
-  reachedIndex.value = Math.max(reachedIndex.value, stepIndex.value)
-}
-
-watch(step, async () => {
-  await nextTick()
-  panelEl.value?.focus()
-
-  if (step.value === 'time' && !fetchingSlots.value) fetchSlots()
-  if (step.value === 'date') {
-    loadVisitTypes()
-    loadMonthAvailability(todayJalali.jYear(), todayJalali.jMonth() + 1)
-  }
-})
-
-/* ══════════════════════════════════════════════════════════
-   Data loading
-   ══════════════════════════════════════════════════════════ */
-
-function extractError(err: unknown, fallbackKey: string): string {
-  const data = (err as { data?: { error?: string; message?: string } })?.data
-  return data?.error || data?.message || t(fallbackKey)
-}
-
-function normalizeColor(color: string | null | undefined): string | null {
-  return color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) ? color : null
-}
-
-/** Doctors carry their own brand colour, which ranges from near-black to neon.
-    Pick the initials ink from its luminance so the avatar is always readable. */
+/** Doctors carry their own brand colour; pick readable initials ink from it. */
 function readableInkOn(hex: string | null): string {
   if (!hex) return '#ffffff'
   const raw = hex.replace('#', '')
@@ -852,37 +823,130 @@ function readableInkOn(hex: string | null): string {
   if (full.length !== 6) return '#ffffff'
 
   const channel = (offset: number) => {
-    const c = parseInt(full.slice(offset, offset + 2), 16) / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    const value = parseInt(full.slice(offset, offset + 2), 16) / 255
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
   }
   const luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
   return luminance > 0.42 ? '#1d1d1f' : '#ffffff'
 }
+
+function normalizeColor(color: string | null | undefined): string | null {
+  return color && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) ? color : null
+}
+
+function extractError(err: unknown, fallbackKey: string): string {
+  const data = (err as { data?: { error?: string; message?: string } })?.data
+  return data?.error || data?.message || t(fallbackKey)
+}
+
+async function pool<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
+  let cursor = 0
+  const size = Math.max(1, Math.min(limit, items.length))
+  await Promise.all(
+    Array.from({ length: size }, async () => {
+      while (cursor < items.length) {
+        const item = items[cursor++]
+        if (item !== undefined) await worker(item)
+      }
+    }),
+  )
+}
+
+/* ════════════════════════════════════════════════════════════
+   Validation
+   ════════════════════════════════════════════════════════════ */
+
+type FieldKey = 'firstName' | 'lastName' | 'nationalId' | 'phone'
+
+const errors = ref<Record<FieldKey, string>>({
+  firstName: '',
+  lastName: '',
+  nationalId: '',
+  phone: '',
+})
+
+const touched = ref<Record<FieldKey, boolean>>({
+  firstName: false,
+  lastName: false,
+  nationalId: false,
+  phone: false,
+})
+
+const nationalIdDigits = computed(() => toAsciiDigits(form.value.nationalId).replace(/\D/g, ''))
+const phoneDigits = computed(() => toAsciiDigits(form.value.phone).replace(/\D/g, ''))
+
+function validateField(field: FieldKey): string {
+  switch (field) {
+    case 'firstName':
+      return form.value.firstName.trim() ? '' : t('booking.firstNameRequired')
+    case 'lastName':
+      return form.value.lastName.trim() ? '' : t('booking.lastNameRequired')
+    case 'nationalId':
+      if (!nationalIdDigits.value) return t('booking.nationalIdRequired')
+      if (nationalIdDigits.value.length !== 10) return t('booking.nationalIdLength')
+      return ''
+    case 'phone': {
+      if (!phoneDigits.value) return t('booking.phoneRequired')
+      const local = phoneDigits.value.replace(/^0098/, '').replace(/^98/, '')
+      return /^09\d{9}$/.test(local) ? '' : t('booking.phoneInvalid')
+    }
+  }
+}
+
+function touch(field: FieldKey) {
+  touched.value[field] = true
+  errors.value[field] = validateField(field)
+}
+
+function validateAll(): boolean {
+  let valid = true
+  for (const field of Object.keys(errors.value) as FieldKey[]) {
+    touched.value[field] = true
+    const message = validateField(field)
+    errors.value[field] = message
+    if (message) valid = false
+  }
+  return valid
+}
+
+function onNationalIdInput(event: Event) {
+  const raw = (event.target as HTMLInputElement).value
+  form.value.nationalId = toAsciiDigits(raw).replace(/\D/g, '').slice(0, 10)
+  if (touched.value.nationalId) errors.value.nationalId = validateField('nationalId')
+}
+
+function onPhoneInput(event: Event) {
+  const raw = (event.target as HTMLInputElement).value
+  form.value.phone = toAsciiDigits(raw).replace(/[^\d+]/g, '').slice(0, 20)
+  if (touched.value.phone) errors.value.phone = validateField('phone')
+}
+
+/* ════════════════════════════════════════════════════════════
+   Data loading
+   ════════════════════════════════════════════════════════════ */
 
 async function fetchServices() {
   servicesLoading.value = true
   servicesError.value = ''
   try {
     const res = await apiFetch<Envelope<ApiServiceGroup[]>>('/api/booking/services')
-    if (res?.success) {
-      services.value = (res.data ?? []).map((group) => ({
-        name: group.name,
-        doctors: (group.doctors ?? []).map((d) => {
-          const color = normalizeColor(d.color)
-          return {
-            doctorId: d.doctorId,
-            doctorName: d.doctorName,
-            visitTypeId: d.visitTypeId,
-            name: d.name,
-            description: d.description ?? null,
-            durationMinutes: d.duration_minutes || d.durationMinutes || 30,
-            price: d.price ?? null,
-            color,
-            onColor: readableInkOn(color),
-          }
-        }),
-      }))
-    }
+    services.value = (res?.data ?? []).map((group) => ({
+      name: group.name,
+      doctors: (group.doctors ?? []).map((doc) => {
+        const color = normalizeColor(doc.color)
+        return {
+          doctorId: doc.doctorId,
+          doctorName: doc.doctorName,
+          visitTypeId: doc.visitTypeId,
+          name: doc.name,
+          description: doc.description ?? null,
+          durationMinutes: doc.duration_minutes || doc.durationMinutes || 30,
+          price: doc.price === undefined || doc.price === null ? null : String(doc.price),
+          color,
+          onColor: readableInkOn(color),
+        }
+      }),
+    }))
   } catch (err) {
     servicesError.value = extractError(err, 'booking.fetchServicesError')
   } finally {
@@ -890,41 +954,29 @@ async function fetchServices() {
   }
 }
 
-async function fetchDoctorName() {
-  const doctorId = activeDoctorId.value
-  if (!doctorId) return
+/** Specialty is decorative; a failure must never block booking. */
+async function fetchDoctorMeta() {
   try {
     const res = await apiFetch<Envelope<ApiDoctor[]>>('/api/booking/doctors')
-    const doctor = res?.success ? (res.data ?? []).find((d) => d.id === doctorId) : undefined
-    if (doctor?.fullName) {
-      resolvedDoctorName.value = doctor.fullName
-      return
-    }
-  } catch {
-    /* fall through to the service-based lookup */
-  }
-
-  try {
-    const res = await apiFetch<Envelope<ApiServiceGroup[]>>(
-      `/api/booking/services?doctorId=${doctorId}`
-    )
-    for (const group of res?.data ?? []) {
-      const match = (group.doctors ?? []).find((d) => d.doctorId === doctorId)
-      if (match?.doctorName) {
-        resolvedDoctorName.value = match.doctorName
-        return
+    const map: Record<string, DoctorMeta> = {}
+    for (const doctor of res?.data ?? []) {
+      map[doctor.id] = {
+        id: doctor.id,
+        fullName: doctor.fullName,
+        specialty: doctor.specialty ?? null,
       }
     }
+    doctorMeta.value = map
+
+    if (doctorLocked.value && props.initialDoctorId) {
+      lockedDoctorName.value = map[props.initialDoctorId]?.fullName ?? ''
+    }
   } catch {
-    /* the doctor name is cosmetic; the flow continues without it */
+    /* decorative only */
   }
 }
 
-async function loadVisitTypes() {
-  const doctorId = activeDoctorId.value
-  if (!doctorId) return
-
-  visitTypesLoading.value = true
+async function loadVisitTypes(doctorId: string) {
   try {
     const res = await apiFetch<Envelope<ApiVisitType[]>>(`/api/visit-types/${doctorId}`)
     visitTypes.value = (res?.data ?? [])
@@ -932,241 +984,166 @@ async function loadVisitTypes() {
       .map((vt) => ({
         id: vt.id,
         name: vt.name,
-        description: vt.description ?? null,
         durationMinutes: vt.duration_minutes || vt.durationMinutes || 30,
         price: vt.price ?? null,
       }))
-  } catch (err) {
+
+    const preferred = props.initialVisitTypeId
+      ? visitTypes.value.find((vt) => vt.id === props.initialVisitTypeId)
+      : undefined
+    visitTypeId.value = preferred?.id ?? visitTypes.value[0]?.id ?? ''
+  } catch {
     visitTypes.value = []
-    $toast.error(extractError(err, 'booking.fetchVisitTypesError'))
-  } finally {
-    visitTypesLoading.value = false
+    visitTypeId.value = ''
   }
 }
 
-watch(visitTypes, (types) => {
-  if (!types.length) {
-    selectedVisitType.value = null
-    return
-  }
-  if (selectedVisitType.value) {
-    const stillExists = types.find((vt) => vt.id === selectedVisitType.value?.id)
-    if (stillExists) {
-      selectedVisitType.value = stillExists
-      return
-    }
-  }
-  const preferred = pendingVisitTypeId.value
-    ? types.find((vt) => vt.id === pendingVisitTypeId.value)
-    : undefined
-  selectedVisitType.value = preferred ?? types[0]!
-  pendingVisitTypeId.value = null
-}, { deep: true })
-
-/* ─── Month availability ─── */
-
-/** Cached per doctor *and* month, so switching doctors never reuses stale marks. */
-const availabilityCache = new Map<string, string[]>()
-let availabilityToken = 0
-
-function onMonthChange(payload: { year: number; month: number }) {
-  loadMonthAvailability(payload.year, payload.month)
-}
-
-async function runPooled<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
-  let cursor = 0
-  const size = Math.max(1, Math.min(limit, items.length))
-  await Promise.all(
-    Array.from({ length: size }, async () => {
-      while (cursor < items.length) {
-        const item = items[cursor++]!
-        await worker(item)
-      }
-    })
-  )
-}
-
-async function loadMonthAvailability(year: number, month: number) {
+/** Fetches availability for the visible window, a few days at a time. */
+async function loadAvailability() {
   const doctorId = activeDoctorId.value
   if (!doctorId) return
 
-  const cacheKey = `${doctorId}:${year}-${month}`
-  const cached = availabilityCache.get(cacheKey)
-  if (cached) {
-    markedDates.value = cached
+  const pending = dayCells.value.filter((day) => !availability.has(day.gregorian))
+  if (!pending.length) {
     availabilityLoaded.value = true
+    autoSelectDay()
     return
   }
 
-  const token = ++availabilityToken
-  calendarLoading.value = true
-  availabilityLoaded.value = false
-  markedDates.value = []
-
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const todayKey = `${todayJalali.jYear()}/${pad(todayJalali.jMonth() + 1)}/${pad(todayJalali.jDate())}`
-  const daysInMonth = moment.jDaysInMonth(year, month - 1)
-
-  const days: { jalali: string; gregorian: string }[] = []
-  for (let d = 1; d <= daysInMonth; d++) {
-    const jalali = `${year}/${pad(month)}/${pad(d)}`
-    if (jalali < todayKey) continue
-    const g = moment(jalali, 'jYYYY/jMM/jDD')
-    if (!g.isValid()) continue
-    const gd = g.toDate()
-    days.push({
-      jalali,
-      gregorian: `${gd.getFullYear()}-${pad(gd.getMonth() + 1)}-${pad(gd.getDate())}`,
-    })
-  }
-
-  const found: string[] = []
-  await runPooled(days, 6, async (day) => {
+  availabilityLoading.value = true
+  await pool(pending, 6, async (day) => {
     try {
-      const res = await apiFetch<{ success: boolean; data?: unknown[] }>(
-        `/api/booking/slots/${doctorId}?date=${day.gregorian}`
+      const res = await apiFetch<{ success: boolean; data?: Slot[] }>(
+        `/api/booking/slots/${doctorId}?date=${day.gregorian}`,
       )
-      if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
-        found.push(day.jalali)
-      }
+      availability.set(day.gregorian, Boolean(res?.success && (res.data?.length ?? 0) > 0))
     } catch {
-      /* a single failing day simply has no known availability */
+      availability.set(day.gregorian, false)
     }
   })
-
-  // A newer month load superseded this one.
-  if (token !== availabilityToken) return
-
-  found.sort()
-  availabilityCache.set(cacheKey, found)
-  markedDates.value = found
+  availabilityLoading.value = false
   availabilityLoaded.value = true
-  calendarLoading.value = false
+
+  autoSelectDay()
 }
 
-/* ─── Slots for the selected day ─── */
+/** Opens the first bookable day so the time grid is never blank on arrival. */
+function autoSelectDay() {
+  if (selectedDay.value && availability.get(selectedDay.value) !== false) return
+  const firstOpen = dayCells.value.find((day) => day.hasSlots)
+  if (firstOpen) selectDay(firstOpen.gregorian)
+}
 
 let slotsToken = 0
 
 async function fetchSlots() {
   const doctorId = activeDoctorId.value
-  if (!doctorId) return
+  if (!doctorId || !selectedDay.value) return
 
   const token = ++slotsToken
-  fetchingSlots.value = true
+  slotsLoading.value = true
   slotsError.value = ''
 
   try {
     const res = await apiFetch<{ success: boolean; data?: Slot[] }>(
-      `/api/booking/slots/${doctorId}?date=${gregorianDate.value}`
+      `/api/booking/slots/${doctorId}?date=${selectedDay.value}`,
     )
     if (token !== slotsToken) return
-    availableSlots.value = res?.success ? (res.data ?? []) : []
+    slots.value = res?.success ? (res.data ?? []) : []
+    availability.set(selectedDay.value, slots.value.length > 0)
   } catch (err) {
     if (token !== slotsToken) return
-    availableSlots.value = []
+    slots.value = []
     slotsError.value = extractError(err, 'booking.fetchSlotsError')
   } finally {
-    if (token === slotsToken) fetchingSlots.value = false
+    if (token === slotsToken) slotsLoading.value = false
   }
 }
 
-watch(selectedJalaliDate, () => {
+/* ════════════════════════════════════════════════════════════
+   Interactions
+   ════════════════════════════════════════════════════════════ */
+
+function pickService(group: ServiceGroup) {
+  selectedService.value = group
+  selectedDoctor.value = null
   selectedSlot.value = null
-  fetchSlots()
-})
 
-/* ══════════════════════════════════════════════════════════
-   Selections
-   ══════════════════════════════════════════════════════════ */
-
-function selectService(svc: ServiceGroup) {
-  selectedService.value = svc
-  goNext()
-}
-
-function selectDoctor(doc: ServiceDoctor) {
-  const changed = selectedDoctor.value?.doctorId !== doc.doctorId
-  selectedDoctor.value = doc
-  resolvedDoctorName.value = doc.doctorName
-
-  // Availability, slots and the chosen visit type all belong to one doctor.
-  if (changed) {
-    selectedVisitType.value = null
-    pendingVisitTypeId.value = doc.visitTypeId || null
-    availableSlots.value = []
-    selectedSlot.value = null
-    markedDates.value = []
-    availabilityLoaded.value = false
+  const [onlyDoctor] = group.doctors
+  if (group.doctors.length === 1 && onlyDoctor) {
+    adoptDoctor(onlyDoctor)
+    step.value = 'time'
+    return
   }
 
-  goNext()
+  step.value = 'doctor'
 }
 
-function selectVisitType(vt: VisitType) {
-  selectedVisitType.value = vt
-  clearError('firstName')
+function pickDoctor(doc: ServiceDoctor) {
+  adoptDoctor(doc)
+  step.value = 'time'
+}
+
+/**
+ * Locks in the doctor plus the visit type that doctor performs. Changing
+ * doctor invalidates every availability fact we already fetched.
+ */
+function adoptDoctor(doc: ServiceDoctor) {
+  const changed = selectedDoctor.value?.doctorId !== doc.doctorId
+
+  selectedDoctor.value = doc
+  visitTypes.value = [
+    {
+      id: doc.visitTypeId,
+      name: doc.name,
+      durationMinutes: doc.durationMinutes,
+      price: doc.price,
+    },
+  ]
+  visitTypeId.value = doc.visitTypeId
+
+  if (changed) {
+    selectedSlot.value = null
+    selectedDay.value = ''
+    slots.value = []
+    availability.clear()
+    availabilityLoaded.value = false
+    windowCount.value = 14
+  }
+}
+
+function selectDay(gregorian: string) {
+  if (selectedDay.value === gregorian) return
+  selectedDay.value = gregorian
+  selectedSlot.value = null
 }
 
 function selectSlot(slot: Slot) {
   selectedSlot.value = slot
-  if (step.value === 'time') goNext()
+  next()
 }
 
-function getInitials(name: string): string {
-  const parts = (name || '').trim().split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) return (parts[0]![0]! + parts[1]![0]!).toUpperCase()
-  return (name || 'DR').slice(0, 2).toUpperCase()
+function extendWindow() {
+  windowCount.value += 14
+  void loadAvailability()
 }
 
-/* ══════════════════════════════════════════════════════════
-   Summary rail
-   ══════════════════════════════════════════════════════════ */
-
-const showRail = computed(() => !doctorLocked.value || !!activeDoctor.value)
-
-const railItems = computed(() => {
-  const items: { key: string; icon: string; tint: string; label: string; value: string }[] = []
-  if (activeDoctor.value) {
-    items.push({
-      key: 'doctor', icon: 'mdi-account-heart-outline', tint: 'asa-tint--teal',
-      label: t('booking.summary.doctor'), value: activeDoctor.value,
-    })
-  }
-  if (selectedVisitType.value) {
-    items.push({
-      key: 'visitType', icon: 'mdi-tag-outline', tint: 'asa-tint--indigo',
-      label: t('booking.summary.visitType'), value: selectedVisitType.value.name,
-    })
-  }
-  if (selectedJalaliDate.value) {
-    items.push({
-      key: 'date', icon: 'mdi-calendar-month-outline', tint: 'asa-tint--amber',
-      label: t('booking.summary.date'), value: longDate.value,
-    })
-  }
-  if (selectedSlot.value) {
-    items.push({
-      key: 'time', icon: 'mdi-clock-outline', tint: 'asa-tint--green',
-      label: t('booking.summary.time'),
-      value: `${selectedSlot.value.startTime} ${t('booking.timeTo')} ${selectedSlot.value.endTime}`,
-    })
-  }
-  return items
-})
-
-/* ══════════════════════════════════════════════════════════
+/* ════════════════════════════════════════════════════════════
    Submit
-   ══════════════════════════════════════════════════════════ */
+   ════════════════════════════════════════════════════════════ */
 
 async function submit() {
   if (submitting.value) return
-  if (step.value === 'info' && !validateForm()) return
+  if (!validateAll()) {
+    await nextTick()
+    document.querySelector<HTMLElement>('.bk-field__input.is-err')?.focus()
+    return
+  }
 
   const doctorId = activeDoctorId.value
   const slot = selectedSlot.value
-  const visitType = selectedVisitType.value
-  if (!doctorId || !slot || !visitType) return
+  const typeId = visitTypeId.value
+  if (!doctorId || !slot || !typeId || !selectedDay.value) return
 
   submitting.value = true
   try {
@@ -1174,802 +1151,1124 @@ async function submit() {
       method: 'POST',
       body: {
         doctorId,
-        appointmentDate: gregorianDate.value,
+        appointmentDate: selectedDay.value,
         startTime: slot.startTime,
         endTime: slot.endTime,
-        visitTypeId: visitType.id,
-        patientFirstName: form.value.firstName,
-        patientLastName: form.value.lastName,
+        visitTypeId: typeId,
+        patientFirstName: form.value.firstName.trim(),
+        patientLastName: form.value.lastName.trim(),
         patientNationalId: nationalIdDigits.value,
         patientPhone: phoneDigits.value,
       },
     })
 
-    if (res && res.success === false) {
-      throw new Error('booking-failed')
-    }
+    if (res && res.success === false) throw new Error('booking-failed')
 
-    success.value = true
-    availabilityCache.clear()
+    done.value = true
     $toast.success(t('booking.bookingSuccessDetail'))
-    nextTick(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
+    await nextTick()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   } catch (err) {
     const conflict = /already booked|ConflictError/i.test(
-      (err as { data?: { error?: string } })?.data?.error ?? ''
+      (err as { data?: { error?: string } })?.data?.error ?? '',
     )
     $toast.error(conflict ? t('booking.slotTaken') : extractError(err, 'booking.bookingError'))
 
-    // A taken slot invalidates both the slot list and the month's marks.
     if (conflict) {
-      availabilityCache.delete(`${doctorId}:${moment(gregorianDate.value).format('YYYY-MM')}`)
       selectedSlot.value = null
-      fetchSlots()
+      availability.delete(selectedDay.value)
+      void fetchSlots()
     }
   } finally {
     submitting.value = false
   }
 }
 
-function resetBooking() {
-  success.value = false
+function reset() {
+  done.value = false
   selectedSlot.value = null
-  selectedVisitType.value = null
   selectedDoctor.value = null
   selectedService.value = null
-  resolvedDoctorName.value = ''
-  availableSlots.value = []
-  markedDates.value = []
+  visitTypes.value = []
+  visitTypeId.value = ''
+  slots.value = []
+  selectedDay.value = ''
+  availability.clear()
   availabilityLoaded.value = false
-  availabilityCache.clear()
+  windowCount.value = 14
 
   form.value = { firstName: '', lastName: '', nationalId: '', phone: '' }
   touched.value = { firstName: false, lastName: false, nationalId: false, phone: false }
   errors.value = { firstName: '', lastName: '', nationalId: '', phone: '' }
 
-  const today = moment()
-  selectedJalaliDate.value =
-    `${today.jYear()}/${String(today.jMonth() + 1).padStart(2, '0')}/${String(today.jDate()).padStart(2, '0')}`
+  step.value = doctorLocked.value ? 'time' : 'service'
 
-  stepIndex.value = 0
-  reachedIndex.value = 0
-
-  if (doctorLocked.value) {
-    fetchDoctorName()
+  if (doctorLocked.value && props.initialDoctorId) {
+    void loadVisitTypes(props.initialDoctorId)
+    void loadAvailability()
   } else {
-    fetchServices()
+    void fetchServices()
   }
 }
 
-/* ══════════════════════════════════════════════════════════
-   Handwriting input
-   ══════════════════════════════════════════════════════════ */
+/* ════════════════════════════════════════════════════════════
+   Watchers & boot
+   ════════════════════════════════════════════════════════════ */
 
-const {
-  handwritingOpen,
-  handwritingLabel,
-  handwritingNumeric,
-  openHandwriting,
-  applyHandwriting,
-} = useHandwritingFields({
-  fieldLabels: {
-    firstName: t('booking.firstName'),
-    lastName: t('booking.lastName'),
-    nationalId: t('booking.nationalId'),
-    phone: t('booking.phone'),
-  },
-  target: form,
+watch(selectedDay, () => {
+  void fetchSlots()
 })
 
-watch(form, () => {
-  if (touched.value.firstName) errors.value.firstName = validateField('firstName')
-  if (touched.value.lastName) errors.value.lastName = validateField('lastName')
-}, { deep: true })
+watch(step, async (value) => {
+  if (value === 'time') {
+    if (!visitTypes.value.length && activeDoctorId.value) {
+      await loadVisitTypes(activeDoctorId.value)
+    }
+    void loadAvailability()
+  }
+})
 
-/* ══════════════════════════════════════════════════════════
-   Boot
-   ══════════════════════════════════════════════════════════ */
+/** Moves screen-reader focus to the freshly mounted panel after the swap. */
+function focusPanel() {
+  panelEl.value?.focus({ preventScroll: true })
+}
+
+watch(activeDoctorId, (doctorId, previous) => {
+  if (!doctorId || doctorId === previous) return
+  selectedSlot.value = null
+  selectedDay.value = ''
+  slots.value = []
+  availability.clear()
+  availabilityLoaded.value = false
+  windowCount.value = 14
+})
 
 onMounted(() => {
-  if (doctorLocked.value) {
-    fetchDoctorName()
-    loadVisitTypes()
-    loadMonthAvailability(todayJalali.jYear(), todayJalali.jMonth() + 1)
+  void fetchDoctorMeta()
+
+  if (doctorLocked.value && props.initialDoctorId) {
+    void loadVisitTypes(props.initialDoctorId)
+    void loadAvailability()
   } else {
-    fetchServices()
+    void fetchServices()
   }
 })
 </script>
 
 <style scoped>
+/* ════════════════════════════════════════════════════════════
+   Tokens — Apple system palette, light & dark
+   ════════════════════════════════════════════════════════════ */
+
 .bk {
+  --bk-bg: #f5f5f7;
+  --bk-surface: #ffffff;
+  --bk-surface-2: #fafafa;
+  --bk-text: #1d1d1f;
+  --bk-text-2: #6e6e73;
+  --bk-text-3: #86868b;
+  --bk-line: rgba(0, 0, 0, 0.09);
+  --bk-line-strong: rgba(0, 0, 0, 0.16);
+  --bk-accent: #0071e3;
+  --bk-accent-ink: #ffffff;
+  --bk-accent-soft: rgba(0, 113, 227, 0.09);
+  --bk-track: rgba(0, 0, 0, 0.08);
+  --bk-danger: #d70015;
+  --bk-radius: 20px;
+  --bk-ease: cubic-bezier(0.32, 0.72, 0, 1);
+
   min-height: 100dvh;
-  background: var(--asa-bg-page, #f5f5f7);
-  color: var(--asa-label);
-  padding-bottom: 3rem;
+  background: var(--bk-bg);
+  color: var(--bk-text);
+  font-family: var(--font-sans);
+  position: relative;
+  isolation: isolate;
+  padding-bottom: 4rem;
 }
 
-/* ══════ Header ══════ */
-.bk__bar {
+:global(.dark) .bk {
+  --bk-bg: #000000;
+  --bk-surface: #1c1c1e;
+  --bk-surface-2: #232325;
+  --bk-text: #f5f5f7;
+  --bk-text-2: #98989d;
+  --bk-text-3: #8e8e93;
+  --bk-line: rgba(255, 255, 255, 0.11);
+  --bk-line-strong: rgba(255, 255, 255, 0.22);
+  --bk-accent: #0a84ff;
+  --bk-accent-ink: #ffffff;
+  --bk-accent-soft: rgba(10, 132, 255, 0.16);
+  --bk-track: rgba(255, 255, 255, 0.13);
+  --bk-danger: #ff453a;
+}
+
+.bk-wash {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 420px;
+  z-index: -1;
+  background:
+    radial-gradient(60% 100% at 50% 0%, var(--bk-accent-soft) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.bk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ════════════════════════════════════════════════════════════
+   Top bar
+   ════════════════════════════════════════════════════════════ */
+
+.bk-bar {
   position: sticky;
   top: 0;
-  z-index: 30;
-  background: color-mix(in srgb, var(--asa-bg-card) 85%, transparent);
-  backdrop-filter: saturate(180%) blur(16px);
-  border-bottom: 1px solid var(--asa-sep);
-}
-
-.bk__bar-in {
-  max-width: 68rem;
-  margin-inline: auto;
-  padding: 0.75rem 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.bk__brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.625rem;
-  text-decoration: none;
-  color: inherit;
-  min-width: 0;
-}
-
-.bk__brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  flex-shrink: 0;
-  border-radius: 0.75rem;
-  background: var(--asa-accent-soft);
-  color: var(--asa-accent-deep);
-}
-
-.bk__brand-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-}
-
-.bk__brand-text strong {
-  font-size: 0.9375rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.bk__brand-text small {
-  font-size: 0.6875rem;
-  color: var(--asa-label-2);
-}
-
-.bk__bar-tools {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-shrink: 0;
-}
-
-/* ══════ Shell ══════ */
-.bk__main {
-  max-width: 68rem;
-  margin-inline: auto;
-  padding: 1.5rem 1rem 0;
-}
-
-@media (min-width: 768px) {
-  .bk__main {
-    padding-top: 2.25rem;
-  }
-}
-
-.bk__intro {
-  margin-bottom: 1.5rem;
-}
-
-.bk__title {
-  font-size: clamp(1.6rem, 4.2vw, 2.25rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.08;
-}
-
-.bk__subtitle {
-  margin-top: 0.5rem;
-  font-size: 0.9375rem;
-  color: var(--asa-label-2);
-  line-height: 1.6;
-}
-
-/* ══════ Stepper ══════ */
-.bk__steps {
-  margin-bottom: 1.25rem;
-}
-
-.bk__steps-list {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.25rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.bk__steps-list::-webkit-scrollbar {
-  display: none;
-}
-
-.bk__step {
-  flex: 1 1 0;
-  min-width: 5.5rem;
-}
-
-.bk__step-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.375rem;
-  width: 100%;
-  padding: 0.5rem 0.25rem;
-  border: none;
-  border-radius: 0.75rem;
-  background: transparent;
-  cursor: pointer;
-  transition: background-color 160ms ease;
-}
-
-.bk__step-btn:disabled {
-  cursor: default;
-}
-
-.bk__step-btn:not(:disabled):hover {
-  background: color-mix(in srgb, var(--asa-label) 5%, transparent);
-}
-
-.bk__step-btn:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--asa-accent) 45%, transparent);
-  outline-offset: -2px;
-}
-
-.bk__step-dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  flex-shrink: 0;
-  border-radius: 9999px;
-  border: 1.5px solid var(--asa-track);
-  background: var(--asa-bg-card);
-  color: var(--asa-label-2);
-  font-size: 0.75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  transition: all 180ms ease;
-}
-
-.bk__step--on .bk__step-dot {
-  background: var(--asa-accent);
-  border-color: var(--asa-accent);
-  color: #ffffff;
-  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--asa-accent) 70%, transparent);
-}
-
-.bk__step--done .bk__step-dot {
-  background: var(--asa-accent-soft);
-  border-color: transparent;
-  color: var(--asa-accent-deep);
-}
-
-.bk__step-label {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: var(--asa-label-2);
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-.bk__step--on .bk__step-label {
-  color: var(--asa-label);
-}
-
-.bk__progress {
-  margin-top: 0.75rem;
-  height: 0.25rem;
-  border-radius: 9999px;
-  background: var(--asa-track);
-  overflow: hidden;
-}
-
-.bk__progress span {
-  display: block;
-  height: 100%;
-  border-radius: 9999px;
-  background: var(--asa-accent);
-  transition: width 320ms var(--ease-premium, cubic-bezier(0.16, 1, 0.3, 1));
-}
-
-.bk__counter {
-  margin-top: 0.5rem;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: var(--asa-label-3);
-  text-align: center;
-}
-
-/* ══════ Summary rail ══════ */
-.bk__rail {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1.25rem;
-  padding: 0.875rem 1rem;
-  border-radius: 1.25rem;
-  background: var(--asa-bg-card);
-  border: 1px solid var(--asa-card-ring);
-  box-shadow: var(--asa-card-shadow);
-}
-
-.bk__rail-item {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  min-width: 0;
-}
-
-.bk__rail-copy {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.bk__rail-label {
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--asa-label-2);
-}
-
-.bk__rail-value {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--asa-label);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ══════ Panel ══════ */
-.bk__panel {
-  outline: none;
-}
-
-.bk__panel-head {
-  margin-bottom: 1.25rem;
-}
-
-.bk__panel-title {
-  font-size: 1.125rem;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--asa-label);
-}
-
-.bk__panel-desc {
-  margin-top: 0.375rem;
-  font-size: 0.8125rem;
-  color: var(--asa-label-2);
-  line-height: 1.6;
-}
-
-.bk__context {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  margin-bottom: 1.25rem;
-  padding: 0.375rem 0.75rem;
-  border-radius: 9999px;
-  background: var(--asa-accent-soft);
-  color: var(--asa-accent-deep);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.bk__alert {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 1.25rem;
-  padding: 0.75rem 1rem;
-  border-radius: 0.875rem;
-  background: var(--asa-rose-soft);
-  color: var(--asa-rose);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.bk__disclaimer {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
-  padding: 0.875rem 1rem;
-  border-radius: 0.875rem;
-  background: color-mix(in srgb, var(--asa-label) 4%, transparent);
-  color: var(--asa-label-2);
-  font-size: 0.75rem;
-  line-height: 1.65;
-}
-
-.bk__disclaimer v-icon {
-  flex-shrink: 0;
-  margin-top: 0.125rem;
-}
-
-/* ══════ Tiles ══════ */
-.bk__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 0.75rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.bk__tile {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  width: 100%;
-  height: 100%;
-  padding: 1rem;
-  text-align: start;
-  border: 1px solid var(--asa-card-ring);
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--asa-label) 3%, transparent);
-  cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
-}
-
-.bk__tile:hover {
-  background: var(--asa-accent-soft);
-  border-color: color-mix(in srgb, var(--asa-accent) 35%, transparent);
-  transform: translateY(-2px);
-}
-
-.bk__tile:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--asa-accent) 45%, transparent);
-  outline-offset: 2px;
-}
-
-.bk__tile--doc {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 0.75rem;
-}
-
-.bk__tile-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.bk__tile-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.bk__tile-title {
-  display: block;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  color: var(--asa-label);
-  line-height: 1.35;
-}
-
-.bk__tile-desc {
-  display: block;
-  font-size: 0.75rem;
-  color: var(--asa-label-2);
-  line-height: 1.5;
-}
-
-.bk__tile-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  margin-top: 0.25rem;
-}
-
-.bk__avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  flex-shrink: 0;
-  border-radius: 0.875rem;
-  background: var(--asa-accent);
-  color: #ffffff;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.bk__skel-card {
-  height: 6.5rem;
-}
-
-/* ══════ Visit type segmented control ══════ */
-.bk__segs {
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.bk__seg {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.125rem;
-  height: auto;
-  padding: 0.625rem 0.875rem;
-  text-align: start;
-}
-
-.bk__seg-text {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.bk__seg-price {
-  font-size: 0.6875rem;
-  font-weight: 500;
-  opacity: 0.75;
-}
-
-/* ══════ Slots ══════ */
-.bk__slots-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.bk__slots {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
-  gap: 0.5rem;
-}
-
-.bk__slot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.125rem;
-  padding: 0.75rem 0.5rem;
-  border: 1px solid var(--asa-card-ring);
-  border-radius: 0.875rem;
-  background: color-mix(in srgb, var(--asa-label) 3%, transparent);
-  cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
-}
-
-.bk__slot:hover {
-  background: var(--asa-accent-soft);
-  border-color: color-mix(in srgb, var(--asa-accent) 35%, transparent);
-  transform: translateY(-1px);
-}
-
-.bk__slot:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--asa-accent) 45%, transparent);
-  outline-offset: 2px;
-}
-
-.bk__slot--on {
-  background: var(--asa-accent);
-  border-color: var(--asa-accent);
-  box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--asa-accent) 70%, transparent);
-}
-
-.bk__slot-time {
-  font-size: 0.9375rem;
-  font-weight: 700;
-  color: var(--asa-label);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.bk__slot-end {
-  font-size: 0.6875rem;
-  color: var(--asa-label-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.bk__slot--on .bk__slot-time,
-.bk__slot--on .bk__slot-end {
-  color: #ffffff;
-}
-
-.bk__slot--on .bk__slot-end {
-  opacity: 0.85;
-}
-
-/* ══════ Skeletons ══════ */
-.bk__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.bk__chip-skel {
-  width: 6.5rem;
-  height: 3.25rem;
-  border-radius: 0.875rem;
-  display: block;
-}
-
-/* ══════ Form ══════ */
-.bk__form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 1.125rem 1rem;
-}
-
-.bk__field {
-  min-width: 0;
-}
-
-.bk__input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.bk__input-wrap .asa-input {
-  padding-inline-end: 2.75rem;
-}
-
-.bk__hand {
-  position: absolute;
-  inset-inline-end: 0.375rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border: none;
-  border-radius: 0.625rem;
-  background: color-mix(in srgb, var(--asa-label) 6%, transparent);
-  color: var(--asa-label-2);
-  cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
-}
-
-.bk__hand:hover {
-  background: var(--asa-accent-soft);
-  color: var(--asa-accent-deep);
-}
-
-.bk__hand:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--asa-accent) 45%, transparent);
-  outline-offset: 1px;
-}
-
-.bk__err {
-  margin-top: 0.375rem;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: var(--asa-rose);
-}
-
-:deep(.asa-input--err) {
-  border-color: var(--asa-rose);
-  background: color-mix(in srgb, var(--asa-rose) 6%, transparent);
-}
-
-:deep(.asa-input--err):focus {
-  box-shadow: 0 0 0 3px var(--asa-rose-soft);
-}
-
-.bk__visit {
-  margin-bottom: 1.5rem;
-  padding: 1rem;
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--asa-label) 4%, transparent);
-}
-
-/* ══════ Review ══════ */
-.bk__review {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 1.125rem 1rem;
-  padding: 1.125rem 1.25rem;
-  border-radius: 1.125rem;
-  background: color-mix(in srgb, var(--asa-label) 4%, transparent);
-}
-
-.bk__success {
-  text-align: center;
-  padding: 2.5rem 1.5rem;
-}
-
-.bk__success-mark {
-  width: 4rem;
-  height: 4rem;
-  margin: 0 auto 1.25rem;
-  border-radius: 9999px;
-}
-
-.bk__success .bk__panel-desc {
-  max-width: 32rem;
-  margin-inline: auto;
-}
-
-.bk__success-grid {
-  margin: 1.75rem 0;
-  text-align: start;
-}
-
-/* ══════ Actions ══════ */
-.bk__actions {
-  position: sticky;
-  bottom: 0;
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-top: 1.25rem;
-  padding: 0.875rem 0;
-  background: linear-gradient(to top, var(--asa-bg-page, #f5f5f7) 62%, transparent);
+  gap: 12px;
+  height: 56px;
+  padding: 0 clamp(16px, 4vw, 32px);
+  background: color-mix(in srgb, var(--bk-bg) 78%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--bk-line);
 }
 
-.bk__actions>span {
+.bk-bar__back,
+.bk-bar__lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--bk-text-2);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.18s var(--bk-ease), background 0.18s var(--bk-ease);
+}
+
+.bk-bar__back:hover,
+.bk-bar__lang:hover {
+  color: var(--bk-text);
+  background: var(--bk-line);
+}
+
+.bk-bar__back svg {
+  transform: scaleX(var(--bk-flip, 1));
+}
+
+[dir='rtl'] .bk-bar__back svg {
+  --bk-flip: -1;
+}
+
+.bk-bar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+}
+
+.bk-bar__mono {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--bk-text);
+  color: var(--bk-bg);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bk-bar__name {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bk-bar__lang {
+  min-width: 46px;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ════════════════════════════════════════════════════════════
+   Layout
+   ════════════════════════════════════════════════════════════ */
+
+.bk-main {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: clamp(28px, 6vw, 64px) clamp(18px, 4vw, 28px) 0;
+}
+
+.bk-sheet,
+.bk-done {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(22px, 3.6vw, 34px);
+}
+
+/* ════════════════════════════════════════════════════════════
+   Progress
+   ════════════════════════════════════════════════════════════ */
+
+.bk-progress {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+.bk-progress__seg {
+  flex: 1 1 0;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--bk-track);
+  transition: background 0.42s var(--bk-ease);
+}
+
+.bk-progress__seg.is-on {
+  background: var(--bk-accent);
+}
+
+/* ════════════════════════════════════════════════════════════
+   Headline
+   ════════════════════════════════════════════════════════════ */
+
+.bk-head {
+  min-height: 96px;
+}
+
+.bk-title {
+  margin: 0;
+  font-size: clamp(28px, 5.4vw, 42px);
+  font-weight: 640;
+  line-height: 1.08;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+
+.bk-lead {
+  margin: 10px 0 0;
+  max-width: 44ch;
+  font-size: clamp(15px, 1.6vw, 17px);
+  line-height: 1.5;
+  color: var(--bk-text-2);
+  text-wrap: pretty;
+}
+
+/* ════════════════════════════════════════════════════════════
+   Panel & rows
+   ════════════════════════════════════════════════════════════ */
+
+.bk-panel {
+  outline: none;
+}
+
+.bk-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bk-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 74px;
+  padding: 16px 18px;
+  border: 1px solid var(--bk-line);
+  border-radius: var(--bk-radius);
+  background: var(--bk-surface);
+  color: inherit;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color 0.2s var(--bk-ease),
+    transform 0.2s var(--bk-ease),
+    box-shadow 0.2s var(--bk-ease);
+}
+
+.bk-row:hover {
+  border-color: var(--bk-line-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px -16px rgba(0, 0, 0, 0.35);
+}
+
+.bk-row:active {
+  transform: scale(0.993);
+}
+
+.bk-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bk-row__title {
+  font-size: 16px;
+  font-weight: 590;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+
+.bk-row__meta {
+  font-size: 13px;
+  color: var(--bk-text-2);
+  line-height: 1.4;
+}
+
+.bk-row__chevron {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--bk-text-3);
+}
+
+[dir='rtl'] .bk-row__chevron svg {
+  transform: scaleX(-1);
+}
+
+.bk-avatar {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--bk-surface-2);
+  border: 1px solid var(--bk-line);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* ════════════════════════════════════════════════════════════
+   Blocks, labels, chips
+   ════════════════════════════════════════════════════════════ */
+
+.bk-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bk-block + .bk-block {
+  margin-top: 26px;
+}
+
+.bk-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 620;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--bk-text-3);
+}
+
+.bk-label__aside {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--bk-text-2);
+}
+
+/* Persian is a connected script: tracking and uppercasing only hurt it. */
+[dir='rtl'] .bk-label,
+[dir='rtl'] .bk-summary__label {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 12.5px;
+}
+
+.bk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bk-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--bk-line);
+  border-radius: 12px;
+  background: var(--bk-surface);
+  color: var(--bk-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background 0.18s var(--bk-ease),
+    border-color 0.18s var(--bk-ease),
+    color 0.18s var(--bk-ease),
+    transform 0.14s var(--bk-ease);
+}
+
+.bk-chip:hover {
+  border-color: var(--bk-line-strong);
+}
+
+.bk-chip:active {
+  transform: scale(0.97);
+}
+
+.bk-chip.is-on {
+  background: var(--bk-accent);
+  border-color: var(--bk-accent);
+  color: var(--bk-accent-ink);
+}
+
+.bk-chip--time {
+  min-width: 92px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ════════════════════════════════════════════════════════════
+   Date strip
+   ════════════════════════════════════════════════════════════ */
+
+.bk-days {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-block: 2px 6px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.bk-days::-webkit-scrollbar {
   display: none;
 }
 
-.bk__confirm {
-  padding-inline: 1.75rem;
+.bk-day {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 68px;
+  height: 80px;
+  border: 1px solid var(--bk-line);
+  border-radius: 18px;
+  background: var(--bk-surface);
+  color: var(--bk-text);
+  font-family: inherit;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition:
+    background 0.18s var(--bk-ease),
+    border-color 0.18s var(--bk-ease),
+    color 0.18s var(--bk-ease),
+    opacity 0.18s var(--bk-ease),
+    transform 0.14s var(--bk-ease);
 }
 
-@media (min-width: 640px) {
-  .bk__actions>span {
-    display: block;
+.bk-day:hover:not(:disabled) {
+  border-color: var(--bk-line-strong);
+}
+
+.bk-day:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.bk-day__week {
+  font-size: 10.5px;
+  font-weight: 560;
+  letter-spacing: 0.01em;
+  color: var(--bk-text-3);
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-day__num {
+  font-size: 19px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.bk-day__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--bk-accent);
+  opacity: 0.55;
+}
+
+.bk-day.is-off {
+  opacity: 0.34;
+  cursor: not-allowed;
+}
+
+.bk-day.is-on {
+  background: var(--bk-accent);
+  border-color: var(--bk-accent);
+  color: var(--bk-accent-ink);
+}
+
+.bk-day.is-on .bk-day__week {
+  color: var(--bk-accent-ink);
+  opacity: 0.82;
+}
+
+.bk-day.is-on .bk-day__dot {
+  background: var(--bk-accent-ink);
+  opacity: 0.9;
+}
+
+.bk-more {
+  align-self: flex-start;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--bk-accent);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.bk-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ════════════════════════════════════════════════════════════
+   Times
+   ════════════════════════════════════════════════════════════ */
+
+.bk-times {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.bk-timegroup__label {
+  margin: 0 0 9px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--bk-text-2);
+}
+
+/* ════════════════════════════════════════════════════════════
+   Summary card
+   ════════════════════════════════════════════════════════════ */
+
+.bk-summary {
+  position: relative;
+  padding: 18px 20px;
+  border: 1px solid var(--bk-line);
+  border-radius: var(--bk-radius);
+  background: var(--bk-surface-2);
+}
+
+.bk-summary__label {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 620;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--bk-text-3);
+}
+
+.bk-summary__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin: 0;
+}
+
+.bk-summary__grid dt {
+  margin: 0 0 2px;
+  font-size: 12px;
+  color: var(--bk-text-3);
+}
+
+.bk-summary__grid dd {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 560;
+  letter-spacing: -0.008em;
+  line-height: 1.35;
+}
+
+.bk-summary__edit {
+  position: absolute;
+  inset-inline-end: 16px;
+  top: 14px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--bk-accent);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.bk-summary__edit:hover {
+  background: var(--bk-accent-soft);
+}
+
+/* ════════════════════════════════════════════════════════════
+   Fields
+   ════════════════════════════════════════════════════════════ */
+
+.bk-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.bk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.bk-field__label {
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--bk-text-2);
+}
+
+.bk-field__input {
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--bk-line);
+  border-radius: 14px;
+  background: var(--bk-surface);
+  color: var(--bk-text);
+  font-family: inherit;
+  font-size: 16px;
+  outline: none;
+  transition:
+    border-color 0.18s var(--bk-ease),
+    box-shadow 0.18s var(--bk-ease);
+}
+
+.bk-field__input::placeholder {
+  color: var(--bk-text-3);
+}
+
+.bk-field__input:focus {
+  border-color: var(--bk-accent);
+  box-shadow: 0 0 0 3.5px var(--bk-accent-soft);
+}
+
+.bk-field__input.is-err {
+  border-color: var(--bk-danger);
+}
+
+.bk-field__input.is-err:focus {
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--bk-danger) 14%, transparent);
+}
+
+.bk-field__err {
+  font-size: 12px;
+  font-weight: 520;
+  color: var(--bk-danger);
+}
+
+/* ════════════════════════════════════════════════════════════
+   Actions
+   ════════════════════════════════════════════════════════════ */
+
+.bk-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+  padding-top: 22px;
+  border-top: 1px solid var(--bk-line);
+}
+
+.bk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0 26px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 15.5px;
+  font-weight: 590;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    background 0.18s var(--bk-ease),
+    border-color 0.18s var(--bk-ease),
+    color 0.18s var(--bk-ease),
+    transform 0.14s var(--bk-ease),
+    opacity 0.18s var(--bk-ease);
+}
+
+.bk-btn:active:not(:disabled) {
+  transform: scale(0.978);
+}
+
+.bk-btn--primary {
+  background: var(--bk-accent);
+  color: var(--bk-accent-ink);
+}
+
+.bk-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bk-accent) 88%, #ffffff);
+}
+
+.bk-btn--quiet {
+  background: transparent;
+  border-color: var(--bk-line);
+  color: var(--bk-text);
+}
+
+.bk-btn--quiet:hover:not(:disabled) {
+  background: var(--bk-line);
+}
+
+.bk-btn--wide {
+  width: 100%;
+  max-width: 340px;
+}
+
+.bk-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bk-btn__busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.bk-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: bk-spin 0.7s linear infinite;
+}
+
+@keyframes bk-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-@media (max-width: 520px) {
-  .bk__actions {
-    flex-direction: column-reverse;
+.bk-disclaimer {
+  margin: 0;
+  max-width: 48ch;
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: center;
+  color: var(--bk-text-3);
+}
+
+/* ════════════════════════════════════════════════════════════
+   Empty & skeleton
+   ════════════════════════════════════════════════════════════ */
+
+.bk-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 30px 24px;
+  border: 1px solid var(--bk-line);
+  border-radius: var(--bk-radius);
+  background: var(--bk-surface);
+}
+
+.bk-empty--inline {
+  padding: 20px;
+}
+
+.bk-empty__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 590;
+  letter-spacing: -0.01em;
+}
+
+.bk-empty__lead {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--bk-text-2);
+}
+
+.bk-empty .bk-btn {
+  margin-top: 6px;
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.bk-skel {
+  height: 74px;
+  border-radius: var(--bk-radius);
+  background: linear-gradient(
+    100deg,
+    var(--bk-surface) 30%,
+    var(--bk-surface-2) 48%,
+    var(--bk-surface) 66%
+  );
+  background-size: 240% 100%;
+  animation: bk-shimmer 1.5s ease-in-out infinite;
+}
+
+.bk-skel--short {
+  height: 44px;
+}
+
+@keyframes bk-shimmer {
+  from {
+    background-position: 140% 0;
+  }
+  to {
+    background-position: -40% 0;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════
+   Success
+   ════════════════════════════════════════════════════════════ */
+
+.bk-done {
+  align-items: center;
+  text-align: center;
+  padding-top: clamp(20px, 6vw, 56px);
+}
+
+.bk-done__ring {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--bk-accent-soft);
+  color: var(--bk-accent);
+}
+
+.bk-done__check {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: bk-draw 0.55s var(--bk-ease) 0.12s forwards;
+}
+
+@keyframes bk-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.bk-done__title {
+  margin: 0;
+  font-size: clamp(28px, 5vw, 40px);
+  font-weight: 640;
+  line-height: 1.1;
+  letter-spacing: -0.028em;
+}
+
+.bk-done__lead {
+  margin: 0;
+  max-width: 42ch;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--bk-text-2);
+}
+
+.bk-receipt {
+  width: 100%;
+  margin: 0;
+  padding: 6px 20px;
+  border: 1px solid var(--bk-line);
+  border-radius: var(--bk-radius);
+  background: var(--bk-surface);
+  text-align: start;
+}
+
+.bk-receipt__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--bk-line);
+}
+
+.bk-receipt__row:last-child {
+  border-bottom: 0;
+}
+
+.bk-receipt__row dt {
+  font-size: 13px;
+  color: var(--bk-text-2);
+}
+
+.bk-receipt__row dd {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 560;
+  text-align: end;
+}
+
+.bk-done__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+/* ════════════════════════════════════════════════════════════
+   Numerals
+   ════════════════════════════════════════════════════════════ */
+
+.bk-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ════════════════════════════════════════════════════════════
+   Transitions
+   ════════════════════════════════════════════════════════════ */
+
+.bk-fade-enter-active,
+.bk-fade-leave-active {
+  transition: opacity 0.22s var(--bk-ease);
+}
+
+.bk-fade-enter-from,
+.bk-fade-leave-to {
+  opacity: 0;
+}
+
+.bk-swap-enter-active {
+  transition:
+    opacity 0.28s var(--bk-ease),
+    transform 0.28s var(--bk-ease);
+}
+
+.bk-swap-leave-active {
+  transition:
+    opacity 0.14s var(--bk-ease),
+    transform 0.14s var(--bk-ease);
+}
+
+.bk-swap-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.bk-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+/* ════════════════════════════════════════════════════════════
+   Responsive
+   ════════════════════════════════════════════════════════════ */
+
+@media (max-width: 560px) {
+  .bk-main {
+    padding-bottom: 0;
   }
 
-  .bk__actions .asa-btn {
-    width: 100%;
+  .bk-fields,
+  .bk-summary__grid {
+    grid-template-columns: 1fr;
   }
 
-  .bk__actions>span {
+  .bk-day {
+    width: 62px;
+    height: 74px;
+  }
+
+  .bk-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    margin-inline: calc(-1 * clamp(18px, 4vw, 28px));
+    padding: 14px clamp(18px, 4vw, 28px) calc(16px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bk-bg) 86%, transparent);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-top: 1px solid var(--bk-line);
+  }
+
+  .bk-btn--wide {
+    max-width: none;
+  }
+
+  .bk-bar__name {
     display: none;
   }
+}
 
-  .bk__bar-back span {
-    display: none;
+@media (prefers-reduced-motion: reduce) {
+  .bk-done__check {
+    stroke-dashoffset: 0;
+    animation: none;
+  }
+
+  .bk-spinner {
+    animation: none;
+  }
+
+  .bk-skel {
+    animation: none;
   }
 }
 </style>
