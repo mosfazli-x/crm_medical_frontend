@@ -1,7 +1,7 @@
 <template>
   <div class="app-shell">
     <!-- Desk / large-screen rail -->
-    <aside class="app-rail">
+    <aside class="app-rail app-glass">
       <div class="app-rail__brand">
         <span class="app-rail__mark">
           <Icon name="lucide:activity" size="22" />
@@ -38,7 +38,7 @@
 
     <!-- Main column -->
     <div class="app-frame">
-      <header class="app-topbar">
+      <header class="app-topbar app-glass">
         <NuxtLink v-if="backTo" :to="backTo" class="app-topbar__btn" aria-label="بازگشت">
           <Icon name="lucide:arrow-right" size="22" />
         </NuxtLink>

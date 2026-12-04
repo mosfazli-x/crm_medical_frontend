@@ -140,8 +140,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
-import moment from 'moment-jalaali'
+import { ref, computed, watch } from 'vue'
+import { useClientReady } from '~/composables/useClientReady'
 
 definePageMeta({ layout: 'app', appTitle: 'خانه' })
 
@@ -165,8 +165,10 @@ const { formatJalaliDate } = useFormatting()
 const { apiFetch } = useApi()
 const { $toast } = useNuxtApp()
 
-const isPatient = computed(() => user.value?.role === 'patient')
-const canViewWorksheet = computed(() => ['admin_doctor', 'doctor'].includes(user.value?.role || ''))
+const ready = useClientReady()
+const homeUser = computed(() => ready.value ? user.value : null)
+const isPatient = computed(() => homeUser.value?.role === 'patient')
+const canViewWorksheet = computed(() => ['admin_doctor', 'doctor'].includes(homeUser.value?.role || ''))
 
 const patientData = ref<PatientDashboardData | null>(null)
 const patientLoading = ref(false)
@@ -174,7 +176,7 @@ const appointments = computed(() => patientData.value?.appointments ?? [])
 
 const firstName = computed(() => {
   if (isPatient.value) return (patientData.value?.patient?.first_name || '').trim()
-  return (user.value?.fullName || '').trim().split(/\s+/)[0] || ''
+  return (homeUser.value?.fullName || '').trim().split(/\s+/)[0] || ''
 })
 
 const roleLabel = computed(() => {
@@ -186,10 +188,19 @@ const roleLabel = computed(() => {
     patient: 'بیمار',
     receptionist: 'پذیرش',
   }
-  return map[user.value?.role || ''] || 'کاربر'
+  return map[homeUser.value?.role || ''] || 'کاربر'
 })
 
-const todayLabel = computed(() => moment().format('dddd jD jMMMM jYYYY'))
+const todayLabel = computed(() => {
+  if (!ready.value) return ''
+  return new Intl.DateTimeFormat('fa-IR', {
+    calendar: 'persian',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date())
+})
 
 function statusLabel(status?: string): string {
   const map: Record<string, string> = {
@@ -215,8 +226,9 @@ async function loadPatient() {
   }
 }
 
-watch(isPatient, (v) => { if (v) void loadPatient() }, { immediate: true })
-onMounted(() => { if (isPatient.value) void loadPatient() })
+watch(isPatient, (patient) => {
+  if (patient) void loadPatient()
+})
 </script>
 
 <style scoped>

@@ -167,7 +167,7 @@
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <path d="m15 5-7 7 7 7" />
+        <path d="m9 5 7 7-7 7" />
       </svg>
     </button>
   </div>
@@ -212,8 +212,8 @@ const measurePanel = () => {
 
 const panelStyle = computed(() => {
   const tx = isDragging.value
-    ? panelWidth.value * (1 - dragProg.value)
-    : (isOpen.value ? 0 : panelWidth.value)
+    ? -panelWidth.value * (1 - dragProg.value)
+    : (isOpen.value ? 0 : -panelWidth.value)
   return { transform: `translateX(${tx}px)` }
 })
 
@@ -221,7 +221,7 @@ const onPointerMove = (e: PointerEvent) => {
   if (!isDragging.value) return
   const dx = e.clientX - startX.value
   if (Math.abs(dx) > 6) movedPast.value = true
-  dragProg.value = clamp(startProg.value - dx / panelWidth.value, 0, 1)
+  dragProg.value = clamp(startProg.value + dx / panelWidth.value, 0, 1)
   e.preventDefault()
 }
 
@@ -351,7 +351,7 @@ onBeforeUnmount(() => {
 .help-launcher {
   position: fixed;
   top: 50%;
-  right: 0;
+  left: 0;
   z-index: 2040;
   transform: translateY(-50%);
   display: flex;
@@ -361,12 +361,12 @@ onBeforeUnmount(() => {
   width: 2.875rem;
   padding: 0.875rem 0 0.875rem;
   border: 1px solid var(--asa-card-ring);
-  border-right: none;
-  border-radius: 1.125rem 0 0 1.125rem;
+  border-left: none;
+  border-radius: 0 1.125rem 1.125rem 0;
   background: color-mix(in srgb, var(--asa-bg-card) 94%, transparent);
   backdrop-filter: blur(20px) saturate(1.6);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  box-shadow: -8px 10px 28px -10px rgba(17, 24, 39, 0.22);
+  box-shadow: 8px 10px 28px -10px rgba(17, 24, 39, 0.22);
   color: var(--asa-label);
   cursor: grab;
   touch-action: none;
@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
 .help-launcher::after {
   content: '';
   position: absolute;
-  inset: 1.375rem -1px 1.375rem auto;
+  inset: 1.375rem auto 1.375rem -1px;
   width: 3px;
   border-radius: 99px;
   background: linear-gradient(180deg, var(--asa-accent), color-mix(in srgb, var(--asa-accent) 35%, transparent));
@@ -407,7 +407,7 @@ onBeforeUnmount(() => {
 .help-launcher--hidden {
   opacity: 0;
   pointer-events: none;
-  transform: translate(16px, -50%);
+  transform: translate(-16px, -50%);
 }
 
 .help-launcher__grip {
@@ -454,7 +454,7 @@ onBeforeUnmount(() => {
 
 @keyframes help-pulse-x {
   0%, 100% { transform: translateX(0); opacity: 0.55; }
-  50% { transform: translateX(-2px); opacity: 1; }
+  50% { transform: translateX(2px); opacity: 1; }
 }
 
 /* ============ Panel ============ */
@@ -462,7 +462,7 @@ onBeforeUnmount(() => {
   position: fixed;
   top: 0.75rem;
   bottom: 0.75rem;
-  right: 0.75rem;
+  left: 0.75rem;
   z-index: 2050;
   width: min(26rem, 94vw);
   display: flex;
@@ -514,7 +514,7 @@ onBeforeUnmount(() => {
 /* Drag-to-close strip */
 .help-panel__strip {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0 0 0 auto;
   width: 1.75rem;
   z-index: 3;
   display: flex;
@@ -544,7 +544,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.875rem 1.125rem 0.625rem 0.875rem;
+  padding: 0.875rem 2.25rem 0.625rem 0.875rem;
 }
 
 .help-panel__brand {
@@ -559,7 +559,6 @@ onBeforeUnmount(() => {
   width: 2.625rem;
   height: 2.625rem;
   border-radius: 0.875rem;
-  margin-inline-start: 1.375rem;
 }
 
 .help-panel__brand-svg {

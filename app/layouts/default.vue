@@ -110,9 +110,28 @@
                 class="app-nav__group"
                 :data-group="group.key"
               >
-                <p class="app-nav__group-label">{{ group.label }}</p>
+                <button
+                  type="button"
+                  class="app-nav__group-label"
+                  :class="{ 'is-current': group.key === activeGroupKey }"
+                  :aria-expanded="openGroupKey === group.key"
+                  :aria-controls="`app-nav-panel-${group.key}`"
+                  @click="openGroupKey = openGroupKey === group.key ? null : group.key"
+                >
+                  <span class="app-nav__text">{{ group.label }}</span>
+                  <v-icon
+                    size="16"
+                    aria-hidden="true"
+                  >
+                    {{ openGroupKey === group.key ? 'mdi-chevron-up' : 'mdi-chevron-down' }}
+                  </v-icon>
+                </button>
 
-                <div class="app-nav__list">
+                <div
+                  v-show="openGroupKey === group.key"
+                  :id="`app-nav-panel-${group.key}`"
+                  class="app-nav__list"
+                >
                   <NuxtLink
                     v-for="item in group.items"
                     :key="item.to"
@@ -544,7 +563,7 @@
                   </div>
                 </div>
 
-                <footer class="app-spotlight__foot">``
+                <footer class="app-spotlight__foot">
                   <span class="app-spotlight__hintkey">
                     <kbd>↑</kbd><kbd>↓</kbd>
                     {{ t('layout.searchNavigate') }}
@@ -768,6 +787,12 @@ const activeItem = computed(() => {
 })
 
 const activeGroupKey = computed(() => activeItem.value?.groupKey ?? null)
+const openGroupKey = ref<string | null>(null)
+
+watch([() => route.path, activeGroupKey], () => {
+  openGroupKey.value = activeGroupKey.value ?? visibleGroups.value[0]?.key ?? null
+}, { immediate: true })
+
 const activeGroup = computed(
   () => visibleGroups.value.find((group) => group.key === activeGroupKey.value) ?? null,
 )
@@ -795,12 +820,14 @@ function revealWithin(
 }
 
 function handleRailGroup(key: string): void {
+  openGroupKey.value = key
   collapsed.value = false
   void nextTick(() => {
-    revealWithin(
-      navScrollRef.value,
-      navScrollRef.value?.querySelector<HTMLElement>(`[data-group="${key}"]`),
+    const trigger = navScrollRef.value?.querySelector<HTMLButtonElement>(
+      `[data-group="${key}"] .app-nav__group-label`,
     )
+    trigger?.focus({ preventScroll: true })
+    revealWithin(navScrollRef.value, trigger)
   })
 }
 
@@ -1161,13 +1188,19 @@ onBeforeUnmount(() => {
    TOKENS — Apple system palette and materials
    ═══════════════════════════════════════════════════════════════ */
 .app-vuetify {
-  --app-gap: 12px;
+  --app-gap: 16px;
   --app-sidebar-w: 264px;
-  --app-toolbar-h: 52px;
+  --app-toolbar-h: 54px;
+  --shell-toolbar-offset: 68px;
+  --shell-max-width: 1440px;
 
-  --app-bg: #f5f5f7;
-  --app-material: rgba(255, 255, 255, 0.72);
-  --app-material-strong: rgba(255, 255, 255, 0.86);
+  --app-bg: #edf2f6;
+  --shell-workspace: #f7f9fb;
+  --shell-solid: #f5f8fa;
+  --shell-edge: rgba(255, 255, 255, 0.9);
+  --shell-wash: #cfdee9;
+  --app-material: rgba(249, 253, 255, 0.73);
+  --app-material-strong: rgba(250, 253, 255, 0.88);
 
   --app-hairline: rgba(0, 0, 0, 0.08);
   --app-hairline-strong: rgba(0, 0, 0, 0.14);
@@ -1179,8 +1212,8 @@ onBeforeUnmount(() => {
   --app-fill: rgba(120, 120, 128, 0.12);
   --app-fill-strong: rgba(120, 120, 128, 0.2);
 
-  --app-accent: #007aff;
-  --app-accent-tint: rgba(0, 122, 255, 0.12);
+  --app-accent: #096664;
+  --app-accent-tint: rgba(9, 102, 100, 0.12);
   --app-red: #ff3b30;
   --app-red-tint: rgba(255, 59, 48, 0.12);
 
@@ -1196,9 +1229,13 @@ onBeforeUnmount(() => {
 }
 
 .dark .app-vuetify {
-  --app-bg: #000000;
-  --app-material: rgba(28, 28, 30, 0.72);
-  --app-material-strong: rgba(28, 28, 30, 0.88);
+  --app-bg: #111a23;
+  --shell-workspace: #17212b;
+  --shell-solid: #1d2b37;
+  --shell-edge: rgba(196, 224, 242, 0.19);
+  --shell-wash: #243d50;
+  --app-material: rgba(28, 41, 54, 0.78);
+  --app-material-strong: rgba(28, 41, 54, 0.91);
 
   --app-hairline: rgba(255, 255, 255, 0.1);
   --app-hairline-strong: rgba(255, 255, 255, 0.18);
@@ -1210,8 +1247,8 @@ onBeforeUnmount(() => {
   --app-fill: rgba(120, 120, 128, 0.24);
   --app-fill-strong: rgba(120, 120, 128, 0.32);
 
-  --app-accent: #0a84ff;
-  --app-accent-tint: rgba(10, 132, 255, 0.2);
+  --app-accent: #8cdfd3;
+  --app-accent-tint: rgba(140, 223, 211, 0.15);
   --app-red: #ff453a;
   --app-red-tint: rgba(255, 69, 58, 0.16);
 
@@ -1220,13 +1257,6 @@ onBeforeUnmount(() => {
     0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
-:global(body) {
-  background: #f5f5f7;
-}
-
-:global(.dark body) {
-  background: #000;
-}
 
 /* ═══════════════════════════════════════════════════════════════
    BOOT
@@ -1309,16 +1339,10 @@ onBeforeUnmount(() => {
   position: relative;
   min-height: 100dvh;
   background-color: var(--app-bg);
-  background-image:
-    radial-gradient(900px 540px at 84% 110%, rgba(0, 122, 255, 0.09), transparent 62%),
-    radial-gradient(760px 500px at 6% 106%, rgba(94, 92, 230, 0.07), transparent 60%);
+  background-image: radial-gradient(ellipse at 50% 0%, var(--shell-wash), transparent 76%);
+  background-size: 100% min(680px, 85dvh);
+  background-repeat: no-repeat;
   color: var(--app-label);
-}
-
-.dark .app {
-  background-image:
-    radial-gradient(900px 540px at 84% 110%, rgba(10, 132, 255, 0.14), transparent 62%),
-    radial-gradient(760px 500px at 6% 106%, rgba(94, 92, 230, 0.1), transparent 60%);
 }
 
 .app-skip {
@@ -1329,7 +1353,7 @@ onBeforeUnmount(() => {
   padding: 7px 12px;
   border-radius: 8px;
   background: var(--app-accent);
-  color: #fff;
+  color: var(--app-bg);
   font-size: 12px;
   font-weight: 600;
   transform: translateY(-160%);
@@ -1353,9 +1377,9 @@ onBeforeUnmount(() => {
   width: min(320px, calc(100vw - 16px));
   overflow: hidden;
   border: 1px solid var(--app-hairline);
-  border-radius: 18px;
+  border-radius: 24px;
   background: var(--app-material);
-  box-shadow: var(--app-shadow);
+  box-shadow: inset 0 1px 0 var(--shell-edge), var(--app-shadow);
   backdrop-filter: saturate(180%) blur(28px);
   -webkit-backdrop-filter: saturate(180%) blur(28px);
   transform: translateX(calc(-100% - 16px));
@@ -1383,7 +1407,7 @@ onBeforeUnmount(() => {
     inset-block: var(--app-gap);
     inset-inline-start: var(--app-gap);
     width: var(--app-sidebar-w);
-    border-radius: 20px;
+    border-radius: 24px;
     transform: none;
     visibility: visible;
   }
@@ -1395,7 +1419,8 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  padding: 12px 10px 10px;
+  padding: 16px 12px 14px;
+  border-block-end: 1px solid var(--app-hairline);
 }
 
 .app-brand {
@@ -1507,33 +1532,39 @@ onBeforeUnmount(() => {
 }
 
 .app-nav__group + .app-nav__group {
-  margin-top: 18px;
+  margin-top: 4px;
 }
 
 .app-nav__group-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 6px;
-  padding-inline: 8px;
-  font-size: 10.5px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1;
-  color: var(--app-tertiary);
-  white-space: nowrap;
+  color: var(--app-secondary);
+  text-align: start;
+  cursor: pointer;
 }
 
-.app-nav__group-label::after {
-  content: '';
-  flex: 1 1 auto;
-  height: 1px;
-  background: var(--app-hairline);
+.app-nav__group-label:hover,
+.app-nav__group-label[aria-expanded='true'] {
+  background: var(--app-fill);
+}
+
+.app-nav__group-label.is-current {
+  color: var(--app-accent);
 }
 
 .app-nav__list {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  margin-top: 4px;
+  padding-inline-start: 8px;
 }
 
 .app-nav__item {
@@ -1559,17 +1590,10 @@ onBeforeUnmount(() => {
 }
 
 .app-nav__item.is-active {
-  background: var(--app-accent);
-  color: #fff;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.06),
-    0 6px 16px -8px rgba(0, 122, 255, 0.55);
-}
-
-.dark .app-nav__item.is-active {
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.4),
-    0 6px 16px -8px rgba(0, 0, 0, 0.8);
+  background: var(--app-accent-tint);
+  color: var(--app-accent);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent) 24%, transparent);
 }
 
 .app-nav__icon {
@@ -1587,7 +1611,7 @@ onBeforeUnmount(() => {
 }
 
 .app-nav__item.is-active .app-nav__icon {
-  color: #fff;
+  color: var(--app-accent);
 }
 
 .app-nav__icon svg {
@@ -1813,11 +1837,14 @@ onBeforeUnmount(() => {
   position: relative;
   min-height: 100dvh;
   padding-inline: 8px;
+  padding-block-end: 8px;
   transition: padding-inline-start 0.34s var(--app-ease);
 }
 
 @media (min-width: 1024px) {
   .app-main {
+    --shell-toolbar-offset: calc(var(--app-toolbar-h) + var(--app-gap) + 10px);
+    padding-block-end: var(--app-gap);
     padding-inline-start: calc(var(--app-sidebar-w) + var(--app-gap) * 2);
     padding-inline-end: var(--app-gap);
   }
@@ -1827,13 +1854,12 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   z-index: 40;
-  padding-block: 8px 6px;
-  background: var(--app-bg);
+  padding-block: 8px 8px;
 }
 
 @media (min-width: 1024px) {
   .app-toolbar-slot {
-    padding-block: var(--app-gap) 8px;
+    padding-block: var(--app-gap) 10px;
   }
 }
 
@@ -1844,14 +1870,14 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  max-width: 1440px;
-  height: 48px;
+  max-width: var(--shell-max-width);
+  height: 52px;
   margin-inline: auto;
   padding-inline: 8px;
   border: 1px solid var(--app-hairline);
-  border-radius: 13px;
+  border-radius: 20px;
   background: var(--app-material-strong);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: inset 0 1px 0 var(--shell-edge), var(--app-shadow);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   transition:
@@ -1886,8 +1912,8 @@ onBeforeUnmount(() => {
 @media (min-width: 1024px) {
   .app-toolbar {
     height: var(--app-toolbar-h);
-    padding-inline: 10px;
-    border-radius: 14px;
+    padding-inline: 12px;
+    border-radius: 20px;
   }
 }
 
@@ -2510,30 +2536,22 @@ onBeforeUnmount(() => {
    CONTENT
    ═══════════════════════════════════════════════════════════════ */
 .app-content {
-  min-height: calc(100dvh - 72px);
-  outline: none;
+  min-height: calc(100dvh - var(--shell-toolbar-offset) - 16px);
+  max-width: var(--shell-max-width);
+  margin-inline: auto;
+  border: 1px solid var(--app-hairline);
+  border-radius: 24px;
+  background: var(--shell-workspace);
+  scroll-margin-block-start: var(--shell-toolbar-offset);
 }
 
 .app-content__inner {
-  width: 100%;
-  max-width: 1440px;
-  margin-inline: auto;
+  min-width: 0;
 }
 
-.app-content__inner :deep(.crm-page) {
-  min-height: calc(100dvh - 72px);
-}
-
-/* Page control decks are sticky; dock them flush below the shell toolbar
-   (48px + slot padding = 62px mobile / 72px desktop). */
+/* Keep page controls below the floating shell toolbar. */
 .app-content :deep(.asa-toolbar) {
-  top: 62px !important;
-}
-
-@media (min-width: 1024px) {
-  .app-content :deep(.asa-toolbar) {
-    top: 72px !important;
-  }
+  top: var(--shell-toolbar-offset) !important;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -2568,6 +2586,7 @@ onBeforeUnmount(() => {
 .app-brand:focus-visible,
 .app-sidebar__close:focus-visible,
 .app-sidebar__collapse:focus-visible,
+.app-nav__group-label:focus-visible,
 .app-nav__item:focus-visible,
 .app-nav__rail:focus-visible,
 .app-user:focus-visible,
@@ -2628,11 +2647,11 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Keep the help launcher clear of the RTL sidebar */
+/* Keep the help launcher clear of the LTR sidebar */
 @media (min-width: 1024px) {
-  :global(html[dir='rtl'] .help-launcher) {
-    right: var(--app-sidebar-w, 0px);
-    transition: right 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  :global(html[dir='ltr'] .help-launcher) {
+    left: var(--app-sidebar-w, 0px);
+    transition: left 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
@@ -2640,6 +2659,26 @@ onBeforeUnmount(() => {
 :global(body.app-nav-open .help-launcher) {
   opacity: 0;
   pointer-events: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app-sidebar,
+  .app-toolbar,
+  .app-popover,
+  .app-spotlight__panel {
+    background: var(--shell-solid);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .app-sidebar,
+  .app-toolbar,
+  .app-popover,
+  .app-spotlight__panel {
+    background: var(--shell-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

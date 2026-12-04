@@ -1,5 +1,5 @@
 <template>
-  <nav class="app-bottomnav" aria-label="ناوبری اصلی">
+  <nav class="app-bottomnav app-glass" aria-label="ناوبری اصلی">
     <NuxtLink
       v-for="item in primary"
       :key="item.id"
@@ -13,6 +13,7 @@
 
     <button
       v-if="overflow.length"
+      ref="moreButton"
       type="button"
       class="app-bottomnav__item"
       :class="{ active: moreActive }"
@@ -28,7 +29,14 @@
   <Teleport to="body">
     <Transition name="app-sheet">
       <div v-if="moreOpen" class="app-sheet-backdrop" @click.self="moreOpen = false">
-        <div class="app-sheet" role="dialog" aria-modal="true" aria-label="همهٔ امکانات">
+        <div
+          ref="moreDialog"
+          class="app-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="همهٔ امکانات"
+          @keydown="onMoreKeydown"
+        >
           <span class="app-sheet__grip" />
           <div class="app-sheet__header">
             <div>
@@ -72,6 +80,39 @@ const primary = computed(() => features.value.filter((feature) => feature.primar
 const overflow = computed(() => features.value.filter((feature) => !feature.primary))
 
 const moreOpen = ref(false)
+const moreButton = ref<HTMLButtonElement | null>(null)
+const moreDialog = ref<HTMLElement | null>(null)
+
+const sheetControls = () => Array.from(moreDialog.value?.querySelectorAll<HTMLElement>(
+  'button:not([disabled]), a[href]',
+) ?? []).filter((control) => control.getClientRects().length > 0)
+
+watch(moreOpen, async (open) => {
+  await nextTick()
+  if (open !== moreOpen.value) return
+  if (open) sheetControls()[0]?.focus()
+  else moreButton.value?.focus()
+})
+
+function onMoreKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    moreOpen.value = false
+    return
+  }
+  if (event.key !== 'Tab') return
+  const controls = sheetControls()
+  const first = controls[0]
+  const last = controls.at(-1)
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last?.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first?.focus()
+  }
+}
 
 const matches = (path: string) =>
   path === '/app' ? route.path === '/app' : route.path.startsWith(path)
