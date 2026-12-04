@@ -271,6 +271,54 @@ class="asa-btn asa-btn--ghost" :disabled="loading" :aria-label="t('adminSettings
         </section>
 
         <!-- ═══ Notification matrix ═══ -->
+        <!-- SMS unit price (drives the broadcast cost estimate) -->
+        <section class="asa-sec">
+          <p class="asa-sec__label">{{ t('adminSettings.smsCostTitle') }}</p>
+
+          <div class="asa-card">
+            <div class="st-head">
+              <div class="asa-tint asa-tint--amber">
+                <Wallet class="w-5! h-5! fill-current" />
+              </div>
+              <div class="min-w-0!">
+                <h2 class="asa-card-title">{{ t('adminSettings.smsCostLabel') }}</h2>
+                <p class="asa-card-sub">{{ t('adminSettings.smsCostDesc') }}</p>
+              </div>
+            </div>
+
+            <div class="st-body">
+              <div class="st-field">
+                <div class="st-field__row">
+                  <input
+                    id="st-sms-cost"
+                    v-model="unitCostInput"
+                    class="asa-input st-input st-input--narrow"
+                    type="number"
+                    inputmode="numeric"
+                    min="0"
+                    step="100"
+                    aria-describedby="st-sms-cost-hint"
+                    :disabled="savingUnitCost"
+                    @keyup.enter="applyUnitCost"
+                  >
+                  <span class="st-suffix">{{ t('adminSettings.rialUnit') }}</span>
+                  <button
+                    class="asa-btn asa-btn--primary"
+                    :disabled="savingUnitCost || !unitCostDirty"
+                    @click="applyUnitCost"
+                  >
+                    <v-icon v-if="savingUnitCost" size="16" class="pf-spin">mdi-loading</v-icon>
+                    <span v-else>{{ t('common.save') }}</span>
+                  </button>
+                </div>
+                <p id="st-sms-cost-hint" class="st-hint" :class="{ 'st-hint--muted': !unitCostDirty }">
+                  {{ unitCostDirty ? t('adminSettings.smsCostHint') : t('adminSettings.balanceUnchanged') }}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section class="asa-sec">
           <p class="asa-sec__label">{{ t('adminSettings.matrixTitle') }}</p>
 
@@ -438,7 +486,7 @@ definePageMeta({ roles: ['admin_doctor'] })
 type Channel = 'sms' | 'telegram'
 // 'other' is not a backend category; it is the local bucket for events whose
 // category the UI does not recognise yet.
-type CategoryKey = 'auth' | 'patient' | 'appointment' | 'messaging' | 'followup' | 'other'
+type CategoryKey = 'auth' | 'patient' | 'appointment' | 'messaging' | 'followup' | 'finance' | 'other'
 
 interface RawEvent {
   key: string
@@ -500,6 +548,7 @@ const CATEGORIES: CategoryDef[] = [
   { key: 'appointment', labelKey: 'appointment', descKey: 'appointmentDesc', tint: 'asa-tint--amber', icon: Calendar },
   { key: 'messaging', labelKey: 'messaging', descKey: 'messagingDesc', tint: 'asa-tint--rose', icon: UsersGroup },
   { key: 'followup', labelKey: 'followup', descKey: 'followupDesc', tint: 'asa-tint--teal', icon: Bell },
+  { key: 'finance', labelKey: 'finance', descKey: 'financeDesc', tint: 'asa-tint--green', icon: Wallet },
 ]
 
 const isAdmin = computed(() => user.value?.role === 'admin_doctor')
@@ -510,6 +559,7 @@ const loadFailed = ref(false)
 const savingCredit = ref(false)
 const savingMaster = ref(false)
 const savingFollowup = ref(false)
+const savingUnitCost = ref(false)
 const savingBulk = ref(false)
 const bulkDialog = ref(false)
 
@@ -524,6 +574,10 @@ const pending = ref<Set<string>>(new Set())
 /* ── Balance input (means REMAINING, matching backend sms_credit) ── */
 const balanceInput = ref<string | number>('')
 const followupInput = ref<string | number>(3)
+
+/** SMS unit price in rial, used by the broadcast cost estimate. */
+const unitCostInput = ref<string | number>(1500)
+const unitCostSaved = ref(1500)
 
 /* ── Localized view model ── */
 interface EventVM {
@@ -637,6 +691,11 @@ const followupDirty = computed(
   () => followupParsed.value >= 0 && followupParsed.value <= 90 && followupParsed.value !== followupDays.value
 )
 
+const unitCostParsed = computed(() => toInt(unitCostInput.value, -1))
+const unitCostDirty = computed(
+  () => unitCostParsed.value >= 0 && unitCostParsed.value !== unitCostSaved.value
+)
+
 /** Whole numbers only; anything else is rejected before it reaches the API. */
 function toInt(value: string | number, fallback: number): number {
   const raw = String(value ?? '').trim()
@@ -665,13 +724,14 @@ async function fetchAll() {
   loading.value = true
   loadFailed.value = false
   try {
-    const [statsRes, enabledRes, notifRes, followupRes] = await Promise.all([
+    const [statsRes, enabledRes, notifRes, followupRes, unitCostRes] = await Promise.all([
       apiFetch<{ success: boolean; data: { remaining: number; sent: number; total: number } }>(
         '/api/settings/sms-stats'
       ),
       apiFetch<{ success: boolean; data: SettingValue }>('/api/settings/sms_enabled'),
       apiFetch<{ success: boolean; data: RawEvent[] }>('/api/settings/notifications/all'),
       apiFetch<{ success: boolean; data: SettingValue | null }>('/api/settings/followup_reminder_days'),
+      apiFetch<{ success: boolean; data: SettingValue | null }>('/api/settings/sms_unit_cost_rial'),
     ])
 
     // apiFetch resolves with {} on 401/403 after redirecting, so check success.
@@ -691,6 +751,12 @@ async function fetchAll() {
       const parsed = toInt(followupRes.data?.value ?? '', -1)
       followupDays.value = parsed >= 0 ? parsed : 3
       followupInput.value = followupDays.value
+    }
+
+    if (unitCostRes?.success) {
+      const parsed = toInt(unitCostRes.data?.value ?? '', -1)
+      unitCostSaved.value = parsed >= 0 ? parsed : 1500
+      unitCostInput.value = unitCostSaved.value
     }
   } catch {
     loadFailed.value = true
@@ -803,6 +869,32 @@ async function applyFollowupDays() {
     $toast.error(t('adminSettings.saveError'))
   } finally {
     savingFollowup.value = false
+  }
+}
+
+async function applyUnitCost() {
+  const next = unitCostParsed.value
+  if (next < 0) {
+    $toast.error(t('adminSettings.invalidCost'))
+    return
+  }
+  if (next === unitCostSaved.value) {
+    $toast.info(t('adminSettings.noChange'))
+    return
+  }
+  savingUnitCost.value = true
+  try {
+    await apiFetch('/api/settings/sms_unit_cost_rial', {
+      method: 'PUT',
+      body: { value: String(next), description: t('adminSettings.smsCostDesc') },
+    })
+    unitCostSaved.value = next
+    $toast.success(t('adminSettings.smsCostSaved'))
+  } catch {
+    unitCostInput.value = unitCostSaved.value
+    $toast.error(t('adminSettings.saveError'))
+  } finally {
+    savingUnitCost.value = false
   }
 }
 

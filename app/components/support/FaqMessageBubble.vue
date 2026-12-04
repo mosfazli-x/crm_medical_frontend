@@ -215,7 +215,7 @@ const formatTime = (date: Date) => {
   color: var(--asa-accent-deep);
 }
 
-:global(.dark) .src--gemini {
+.dark .src--gemini {
   color: var(--asa-accent);
 }
 
@@ -290,7 +290,7 @@ const formatTime = (date: Date) => {
   color: var(--asa-rose);
 }
 
-:global(.dark) .msg-assistant__btn:hover {
+.dark .msg-assistant__btn:hover {
   filter: brightness(1.15);
 }
 

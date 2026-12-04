@@ -6,6 +6,9 @@ import { usePwaApp } from '~/composables/usePwaApp'
  * mode), redirect its entry routes to the native-style `/app` shell. Runs on
  * the client only and is a no-op in a normal browser tab, so the standard
  * website is unaffected.
+ *
+ * Both staff and patients are steered into `/app`: the shell is role-aware
+ * (home, nav and tiles are derived from `appFeatures` per audience).
  */
 export default defineNuxtPlugin((nuxtApp) => {
   if (!import.meta.client) return

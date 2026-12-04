@@ -138,7 +138,7 @@ function subscribe() {
               </span>
               <div>
                 <p class="!text-xs !text-white/30 !mb-0.5">{{ t('footer.email') }}</p>
-                <p class="!text-white/70 group-hover:!text-emerald-bright !transition-colors !duration-300">info@lotus-clinic.ir</p>
+                <p class="!text-white/70 group-hover:!text-emerald-bright !transition-colors !duration-300">care@hastihoseini.org</p>
               </div>
             </li>
             <li class="!flex !items-center !gap-3 !group">

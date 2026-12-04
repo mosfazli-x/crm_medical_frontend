@@ -30,7 +30,7 @@
         >
           <v-icon size="16" :class="{ 'pf-spin': loading }">mdi-refresh</v-icon>
         </button>
-        <button v-if="isAdmin" class="asa-btn asa-btn--primary" @click="openCreate('pending')">
+        <button v-if="canManage" class="asa-btn asa-btn--primary" @click="openCreate('pending')">
           <Plus class="w-4! h-4! stroke-current" />
           <span>{{ t('schedule.addTask') }}</span>
         </button>
@@ -95,7 +95,7 @@
 
         <div class="pf-toolbar__tail">
           <button
-            v-if="isAdmin"
+            v-if="canManage"
             class="asa-pill sch-mine"
             :class="assignedToMe ? 'asa-pill--teal' : 'pf-pill--neutral'"
             type="button"
@@ -122,7 +122,7 @@
           />
 
           <v-select
-            v-if="isAdmin"
+            v-if="canManage"
             v-model="assigneeId"
             class="asa-select sch-select"
             :items="assigneeFilterOptions"
@@ -216,7 +216,7 @@
           <p class="pf-empty__title">{{ t('schedule.noTasks') }}</p>
           <p class="pf-empty__desc">{{ t('schedule.emptyDescription') }}</p>
         </div>
-        <div v-if="isAdmin" class="pf-empty__actions">
+        <div v-if="canManage" class="pf-empty__actions">
           <button class="asa-btn asa-btn--primary asa-btn--sm" @click="openCreate('pending')">
             <Plus class="w-4! h-4! stroke-current" />
             <span>{{ t('schedule.addTask') }}</span>
@@ -249,7 +249,7 @@
         </p>
         <ScheduleKanbanBoard
           :tasks="tasks"
-          :can-add="isAdmin"
+          :can-add="canManage"
           :can-move="canMove"
           @move="changeStatus"
           @open="openDetail"
@@ -341,13 +341,13 @@
                     <button
                       class="pf-icon-btn"
                       type="button"
-                      :title="isAdmin ? t('schedule.editTask') : t('schedule.taskDetails')"
-                      :aria-label="isAdmin ? t('schedule.editTask') : t('schedule.taskDetails')"
+                      :title="canManage ? t('schedule.editTask') : t('schedule.taskDetails')"
+                      :aria-label="canManage ? t('schedule.editTask') : t('schedule.taskDetails')"
                       @click="openDetail(task)"
                     >
                       <Eye class="w-4! h-4! stroke-current" />
                     </button>
-                    <template v-if="isAdmin">
+                    <template v-if="canManage">
                       <button
                         class="pf-icon-btn"
                         type="button"
@@ -412,13 +412,13 @@
               <button
                 class="pf-icon-btn"
                 type="button"
-                :title="isAdmin ? t('schedule.editTask') : t('schedule.taskDetails')"
-                :aria-label="isAdmin ? t('schedule.editTask') : t('schedule.taskDetails')"
+                :title="canManage ? t('schedule.editTask') : t('schedule.taskDetails')"
+                :aria-label="canManage ? t('schedule.editTask') : t('schedule.taskDetails')"
                 @click="openDetail(task)"
               >
                 <Eye class="w-4! h-4! stroke-current" />
               </button>
-              <template v-if="isAdmin">
+              <template v-if="canManage">
                 <button
                   class="pf-icon-btn"
                   type="button"
@@ -511,7 +511,7 @@ type DueFilter = NonNullable<TaskFilters['due']>
 
 const { t } = useI18n()
 const { pn } = useLang()
-const { user } = useAuth()
+const { can } = usePermissions()
 const { $toast } = useNuxtApp()
 const { listTasks, listAssignees, deleteTask, changeStatus: apiChangeStatus, getStats } = useSchedule()
 const {
@@ -530,8 +530,8 @@ const {
   timeRange,
 } = useTaskPresentation()
 
-const isAdmin = computed(() => user?.value?.role === 'admin_doctor')
-const canMove = computed(() => !!user?.value)
+const canManage = computed(() => can('tasks.manage'))
+const canMove = computed(() => can('tasks.update'))
 
 const PER_PAGE = 20
 
@@ -589,7 +589,7 @@ const assigneeFilterOptions = computed(() =>
 
 const statusSegments = computed(() => [
   { value: '' as TaskStatus | '', label: t('schedule.allTasks') },
-  ...statusOptions.value,
+  ...statusOptions.value.map((o) => ({ value: o.value, label: o.title })),
 ])
 
 const filtersActive = computed(
@@ -737,7 +737,7 @@ function openEdit(task: ClinicTask) {
 }
 
 function openDetail(task: ClinicTask) {
-  if (isAdmin.value) {
+  if (canManage.value) {
     openEdit(task)
     return
   }
@@ -782,7 +782,7 @@ async function confirmDelete() {
 }
 
 onMounted(() => {
-  if (isAdmin.value) fetchAssignees()
+  if (canManage.value) fetchAssignees()
   fetchTasks()
   fetchStats()
 })

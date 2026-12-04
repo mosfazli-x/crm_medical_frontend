@@ -37,7 +37,7 @@
         <input v-model="search" class="app-input" type="search" placeholder="جستجوی وظیفه…">
       </div>
       <button
-        v-if="canManage"
+        v-if="canManageUI"
         type="button"
         class="app-iconbtn sch-tools__add"
         aria-label="وظیفهٔ جدید"
@@ -93,8 +93,8 @@
         @keydown.enter.prevent="openTask(task)"
       >
         <div class="task__head">
-          <span class="app-pill" :class="statusPill[task.status]">{{ statusLabel[task.status] }}</span>
-          <span class="app-pill" :class="priorityPill[task.priority]">{{ priorityLabel[task.priority] }}</span>
+          <span class="app-pill" :class="statusPill(task.status)">{{ statusLabel(task.status) }}</span>
+          <span class="app-pill" :class="priorityPill(task.priority)">{{ priorityLabel(task.priority) }}</span>
           <span class="app-row__spacer" />
           <button
             v-if="canChangeStatus(task)"
@@ -106,7 +106,7 @@
           >
             <Icon :name="busyId === task.id ? 'lucide:loader-2' : 'lucide:check'" size="17" :class="{ 'task__spin': busyId === task.id }" />
           </button>
-          <template v-if="canManage">
+          <template v-if="canManageUI">
             <button type="button" class="app-iconbtn" aria-label="ویرایش" @click.stop="editTask(task)">
               <Icon name="lucide:pencil" size="16" />
             </button>
@@ -200,7 +200,7 @@
           </div>
         </div>
 
-        <div v-if="canManage" class="sch-filter">
+        <div v-if="canManageUI" class="sch-filter">
           <label class="sch-filter__label">مسئول</label>
           <select v-model="assigneeFilter" class="app-input">
             <option value="">همهٔ مسئولان</option>
@@ -214,7 +214,7 @@
           <label class="sch-filter__label">ترتیب</label>
           <select v-model="sort" class="app-input">
             <option v-for="option in sortOptions" :key="option.value" :value="option.value">
-              {{ option.label }}
+              {{ option.title }}
             </option>
           </select>
         </div>
@@ -252,6 +252,7 @@
 
 <script setup lang="ts">
 import type { ClinicTask, ScheduleAssignee, TaskPriority, TaskSort, TaskStats, TaskStatus } from '~/types/schedule'
+import { useClientReady } from '~/composables/useClientReady'
 
 definePageMeta({ layout: 'app', appTitle: 'برنامه کاری', appSubtitle: 'وظایف و پیگیری‌ها' })
 
@@ -260,17 +261,19 @@ const { formatJalaliDateShort } = useFormatting()
 const { isOverdue, assigneeInitials } = useHelpers()
 const { statusPill, priorityPill, statusLabel, priorityLabel, sortOptions } = useTaskPresentation()
 const { user } = useAuth()
+const { can } = usePermissions()
 const { getStats, listTasks, listAssignees, changeStatus, deleteTask } = useSchedule()
 const { $toast } = useNuxtApp()
 
 type Scope = 'mine' | 'all'
 
-const role = computed(() => user.value?.role)
-const canManage = computed(() => role.value === 'admin_doctor')
+const canManage = computed(() => can('tasks.manage'))
+const ready = useClientReady()
+const canManageUI = computed(() => ready.value && canManage.value)
 
 function canChangeStatus(task: ClinicTask): boolean {
   if (task.status === 'done' || task.status === 'cancelled') return false
-  if (canManage.value) return true
+  if (canManage.value || can('tasks.update')) return true
   const uid = user.value?.id
   return !!uid && task.assignees.some((a) => a.id === uid)
 }

@@ -75,6 +75,29 @@ export interface BroadcastFormInput {
   minute: number
 }
 
+/** POST /preview -> estimate for an unsaved broadcast (nothing is written). */
+export interface BroadcastPreview {
+  recipientCount: number
+  smsCount: number
+  maxSegmentsPerRecipient: number
+  unicode: boolean
+  unitCostRial: number
+  estimatedCostRial: string
+  creditRemaining: number | null
+  creditSufficient: boolean | null
+}
+
+export interface BroadcastPreviewInput {
+  message: string
+  targetType: BroadcastTargetType
+  targetPatientIds: string[]
+}
+
+export interface BroadcastPreviewResponse {
+  success: boolean
+  data: BroadcastPreview
+}
+
 export interface BroadcastUpdateInput extends Partial<BroadcastFormInput> {
   isActive?: boolean
 }

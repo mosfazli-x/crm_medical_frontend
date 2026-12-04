@@ -1,7 +1,7 @@
 <template>
   <div class="app-shell">
     <!-- Desk / large-screen rail -->
-    <aside class="app-rail">
+    <aside class="app-rail app-glass">
       <div class="app-rail__brand">
         <span class="app-rail__mark">
           <Icon name="lucide:activity" size="22" />
@@ -14,7 +14,7 @@
 
       <nav class="app-rail__nav" aria-label="ناوبری اصلی">
         <NuxtLink
-          v-for="item in APP_NAV"
+          v-for="item in navItems"
           :key="item.path"
           :to="item.path"
           class="app-rail-link"
@@ -27,7 +27,7 @@
 
       <div class="app-rail__spacer" />
 
-      <div v-if="user" class="app-rail__user">
+      <div v-if="ready && user" class="app-rail__user">
         <span class="app-avatar" style="width: 38px; height: 38px; font-size: 13px;">{{ initials }}</span>
         <span style="min-width: 0;">
           <span style="display: block; font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ user.fullName }}</span>
@@ -38,7 +38,7 @@
 
     <!-- Main column -->
     <div class="app-frame">
-      <header class="app-topbar">
+      <header class="app-topbar app-glass">
         <NuxtLink v-if="backTo" :to="backTo" class="app-topbar__btn" aria-label="بازگشت">
           <Icon name="lucide:arrow-right" size="22" />
         </NuxtLink>
@@ -77,7 +77,9 @@
 
 <script setup lang="ts">
 import '~/assets/css/app-shell.css'
-import { APP_NAV } from '~/data/appNav'
+import { useClientReady } from '~/composables/useClientReady'
+const navItems = useAppNav()
+const ready = useClientReady()
 
 const route = useRoute()
 const { user, logout } = useAuth()
@@ -97,6 +99,7 @@ const roleLabel = computed(() => {
     lab: 'آزمایشگاه',
     pharmacy: 'داروخانه',
     patient: 'بیمار',
+    receptionist: 'پذیرش',
   }
   return map[user.value?.role || ''] || 'کاربر'
 })

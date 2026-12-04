@@ -6,6 +6,8 @@ import type {
   BroadcastListResponse,
   BroadcastLogsResponse,
   BroadcastMutationResponse,
+  BroadcastPreviewInput,
+  BroadcastPreviewResponse,
   BroadcastRunResponse,
   BroadcastUpdateInput,
 } from '~/types/sms-broadcast'
@@ -34,6 +36,12 @@ export const useSmsBroadcasts = () => {
 
   const createBroadcast = (input: BroadcastFormInput) =>
     apiFetch<BroadcastMutationResponse>('/api/sms-broadcast', {
+      method: 'POST',
+      body: input,
+    })
+
+  const previewBroadcast = (input: BroadcastPreviewInput) =>
+    apiFetch<BroadcastPreviewResponse>('/api/sms-broadcast/preview', {
       method: 'POST',
       body: input,
     })
@@ -67,6 +75,7 @@ export const useSmsBroadcasts = () => {
     listBroadcasts,
     getBroadcast,
     createBroadcast,
+    previewBroadcast,
     updateBroadcast,
     deleteBroadcast,
     runBroadcast,
