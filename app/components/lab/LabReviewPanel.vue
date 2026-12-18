@@ -122,20 +122,61 @@
         <button
           type="button"
           class="lab-seg__btn"
-          :class="{ 'lab-seg__btn--on': latestOnly }"
-          :aria-pressed="latestOnly"
-          @click="latestOnly = true"
+          :class="{ 'lab-seg__btn--on': latestOnly && !reviewOnly }"
+          :aria-pressed="latestOnly && !reviewOnly"
+          @click="latestOnly = true; reviewOnly = false"
         >
           {{ t('labResults.latestOnly') }}
         </button>
         <button
           type="button"
           class="lab-seg__btn"
-          :class="{ 'lab-seg__btn--on': !latestOnly }"
-          :aria-pressed="!latestOnly"
-          @click="latestOnly = false"
+          :class="{ 'lab-seg__btn--on': !latestOnly && !reviewOnly }"
+          :aria-pressed="!latestOnly && !reviewOnly"
+          @click="latestOnly = false; reviewOnly = false"
         >
           {{ t('labResults.allResults') }}
+        </button>
+        <button
+          v-if="pendingReviewCount > 0"
+          type="button"
+          class="lab-seg__btn lab-seg__btn--review"
+          :class="{ 'lab-seg__btn--on': reviewOnly }"
+          :aria-pressed="reviewOnly"
+          @click="reviewOnly = !reviewOnly"
+        >
+          {{ t('labResults.aiReviewOnly', { count: toPersianNum(pendingReviewCount) }) }}
+        </button>
+      </div>
+    </div>
+
+    <!-- ─── AI review banner ─── -->
+    <div
+      v-if="showResults && activeTab === 'results' && pendingReviewCount > 0 && !loading"
+      class="lab-ai-review"
+      role="status"
+    >
+      <span class="lab-ai-review__icon" aria-hidden="true">
+        <v-icon size="20">mdi-robot-outline</v-icon>
+      </span>
+      <div class="lab-ai-review__copy">
+        <strong>{{ t('labResults.aiReviewTitle', { count: toPersianNum(pendingReviewCount) }) }}</strong>
+        <span>{{ t('labResults.aiReviewDesc') }}</span>
+      </div>
+      <div class="lab-ai-review__actions">
+        <button
+          type="button"
+          class="asa-btn asa-btn--ghost asa-btn--sm"
+          @click="reviewOnly = true"
+        >
+          {{ t('labResults.aiReviewShow') }}
+        </button>
+        <button
+          type="button"
+          class="asa-btn asa-btn--primary asa-btn--sm"
+          @click="emit('review')"
+        >
+          {{ t('labResults.aiReviewDone') }}
         </button>
       </div>
     </div>
@@ -221,7 +262,13 @@
                 v-for="row in group.items"
                 :key="row.id"
                 class="lab-row"
-                :class="[`lab-row--${row._status}`, { 'lab-row--critical': row.isCritical && !row.criticalAcknowledgedAt }]"
+                :class="[
+                  `lab-row--${row._status}`,
+                  {
+                    'lab-row--critical': row.isCritical && !row.criticalAcknowledgedAt,
+                    'lab-row--ai-pending': row.reviewStatus === 'ai_pending',
+                  },
+                ]"
               >
                 <div class="lab-row__test">
                   <span class="lab-row__name">{{ row.testName }}</span>
@@ -259,6 +306,22 @@
 
                 <div class="lab-row__status">
                   <span class="lab-badge" :class="`lab-badge--${row._status}`">{{ statusLabel(row._status) }}</span>
+                  <span
+                    v-if="row.reviewStatus === 'ai_pending'"
+                    class="asa-pill asa-pill--amber"
+                    :title="t('labResults.aiPendingHint')"
+                  >
+                    <v-icon size="11">mdi-robot-outline</v-icon>
+                    {{ t('labResults.aiPendingShort') }}
+                  </span>
+                  <span
+                    v-else-if="row.reviewStatus === 'ai_confirmed' || row.reviewStatus === 'ai_reviewed'"
+                    class="asa-pill asa-pill--indigo"
+                    :title="t('labResults.aiRecordedHint')"
+                  >
+                    <v-icon size="11">mdi-robot-outline</v-icon>
+                    AI
+                  </span>
                   <span
                     v-if="row.isCritical"
                     class="asa-pill asa-pill--rose"
@@ -563,6 +626,7 @@ interface LabResultRow {
   criticalAcknowledgedAt?: string | null
   performedDate?: string | null
   notes?: string | null
+  reviewStatus?: string | null
 }
 
 interface AttachmentDoc {
@@ -593,6 +657,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'add-result' | 'add-document'): void
+  (e: 'review'): void
   (e: 'trend' | 'remove' | 'acknowledge', row: LabResultRow): void
   (e: 'view' | 'download' | 'remove-document' | 'extract', doc: AttachmentDoc): void
 }>()
@@ -615,6 +680,7 @@ const activeTab = computed<'results' | 'documents'>(() => {
 })
 
 const latestOnly = ref(true)
+const reviewOnly = ref(false)
 const query = ref('')
 const categoryFilter = ref('all')
 const docsView = useState<'row' | 'grid'>('lab-documents-view', () => 'grid')
@@ -761,7 +827,20 @@ const latestRows = computed<LabResultRow[]>(() => {
   return [...map.values()]
 })
 
-const baseRows = computed(() => (latestOnly.value ? latestRows.value : props.results))
+const pendingReviewCount = computed(
+  () => props.results.filter((row) => row.reviewStatus === 'ai_pending').length,
+)
+
+watch(pendingReviewCount, (count) => {
+  if (count === 0) reviewOnly.value = false
+})
+
+const baseRows = computed(() => {
+  if (reviewOnly.value) {
+    return props.results.filter((row) => row.reviewStatus === 'ai_pending')
+  }
+  return latestOnly.value ? latestRows.value : props.results
+})
 
 const abnormalTotal = computed(
   () => props.results.filter((row) => isAbnormalStatus(resultStatus(row))).length,
@@ -856,6 +935,7 @@ function resetFilters() {
   query.value = ''
   categoryFilter.value = 'all'
   latestOnly.value = true
+  reviewOnly.value = false
 }
 
 function showDocuments() {
@@ -1297,6 +1377,70 @@ defineExpose({ showDocuments, showResults: () => (tab.value = 'results') })
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
 }
 
+.lab-seg__btn--review {
+  color: #b45309;
+}
+
+.lab-seg__btn--review.lab-seg__btn--on {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+/* ─── AI review banner ─── */
+.lab-ai-review {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0.75rem 1.25rem 0.25rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--asa-amber) 32%, transparent);
+  border-radius: 0.875rem;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--asa-amber) 9%, var(--asa-bg-card)),
+    color-mix(in srgb, var(--asa-amber) 4%, var(--asa-bg-card))
+  );
+}
+
+.lab-ai-review__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--asa-amber) 18%, transparent);
+  color: #b45309;
+}
+
+.lab-ai-review__copy {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.lab-ai-review__copy strong {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--asa-label);
+}
+
+.lab-ai-review__copy span {
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: var(--asa-label-2);
+}
+
+.lab-ai-review__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+}
+
 /* ─── Chips ─── */
 .lab-chips {
   display: flex;
@@ -1450,6 +1594,11 @@ defineExpose({ showDocuments, showResults: () => (tab.value = 'results') })
 .lab-row--critical .lab-row__name {
   color: #b91c1c;
   font-weight: 700;
+}
+
+.lab-row--ai-pending:not(.lab-row--critical) {
+  border-inline-start: 3px solid var(--asa-amber);
+  background: color-mix(in srgb, var(--asa-amber) 4%, transparent);
 }
 
 .lab-row--low {
@@ -1615,7 +1764,8 @@ defineExpose({ showDocuments, showResults: () => (tab.value = 'results') })
 }
 
 .lab-row:hover .lab-row__actions,
-.lab-row:focus-within .lab-row__actions {
+.lab-row:focus-within .lab-row__actions,
+.lab-row--ai-pending .lab-row__actions {
   opacity: 1;
 }
 
@@ -2179,6 +2329,16 @@ defineExpose({ showDocuments, showResults: () => (tab.value = 'results') })
 
   .lab-empty > .asa-btn {
     width: 100%;
+  }
+
+  .lab-ai-review {
+    flex-wrap: wrap;
+    margin-inline: 0.875rem;
+  }
+
+  .lab-ai-review__actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 

@@ -1200,9 +1200,9 @@ async function load(options: { silent?: boolean } = {}): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
+async function save(): Promise<boolean> {
   const payload = buildPayload()
-  if (!payload || !props.attachmentId) return
+  if (!payload || !props.attachmentId) return false
 
   saving.value = true
   try {
@@ -1216,25 +1216,34 @@ async function save(): Promise<void> {
       expandedRows.value = []
       $toast.success(t('labResults.extraction.saved'))
       emit('updated')
-    } else {
-      $toast.error(t('labResults.extraction.saveError'))
+      return true
     }
+    $toast.error(t('labResults.extraction.saveError'))
+    return false
   } catch (err) {
     $toast.error(readError(err) || t('labResults.extraction.saveError'))
+    return false
   } finally {
     saving.value = false
   }
 }
 
 async function confirm(): Promise<void> {
-  const payload = buildPayload()
-  if (!payload || !props.attachmentId) return
+  if (!props.attachmentId) return
+
+  // Persist any edits first. The confirm call itself intentionally sends no
+  // test payload so rows the clinician deleted from the patient record are
+  // not recreated from a stale dialog snapshot.
+  if (isDirty.value) {
+    const saved = await save()
+    if (!saved) return
+  }
 
   confirming.value = true
   try {
     const res = await apiFetch<{ success?: boolean; error?: string }>(
       `/api/patients/${props.patientId}/attachments/${props.attachmentId}/extraction/confirm`,
-      { method: 'POST', body: { structuredData: payload } },
+      { method: 'POST', body: {} },
     )
     if (res?.success) {
       $toast.success(t('labResults.extraction.confirmed'))

@@ -10,6 +10,8 @@ RUN npm install --legacy-peer-deps
 
 COPY . .
 
+ENV NODE_OPTIONS="--max-old-space-size=6144"
+
 RUN npm run build
 
 FROM node:20-alpine

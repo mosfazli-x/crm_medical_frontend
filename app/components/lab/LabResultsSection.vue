@@ -9,6 +9,7 @@
       @trend="showTrend"
       @acknowledge="acknowledgeResult"
       @remove="confirmDeleteResult"
+      @review="reviewPendingResults"
     />
 
     <!-- Add Result Dialog -->
@@ -286,6 +287,7 @@ interface LabResult {
   criticalAcknowledgedAt?: string | null
   performedDate?: string | null
   notes?: string | null
+  reviewStatus?: string | null
 }
 
 interface ApiResponse<T> {
@@ -444,6 +446,23 @@ async function acknowledgeResult(result: LabResult) {
     }
   } catch {
     $toast.error(t('labResults.acknowledgeFailed'))
+  }
+}
+
+async function reviewPendingResults() {
+  try {
+    const res = await apiFetch<ApiResponse<{ reviewed: number }>>(
+      `/api/lab-results/patient/${patientId.value}/review`,
+      { method: 'POST', body: {} },
+    )
+    if (res.success) {
+      $toast.success(t('labResults.aiReviewCompleted'))
+      await fetchResults()
+    } else {
+      $toast.error(res.error || t('labResults.aiReviewError'))
+    }
+  } catch {
+    $toast.error(t('labResults.aiReviewError'))
   }
 }
 

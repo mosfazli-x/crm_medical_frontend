@@ -77,7 +77,18 @@
         <article v-for="r in filteredResults" :key="r.id" class="app-card app-pad lr">
           <div class="lr__head">
             <h3 class="lr__test">{{ r.testName }}</h3>
-            <span class="app-pill app-pill--indigo">{{ categoryLabel(r.category) }}</span>
+            <div class="lr__head-actions">
+              <span class="app-pill app-pill--indigo">{{ categoryLabel(r.category) }}</span>
+              <button
+                type="button"
+                class="app-iconbtn lr__delete"
+                aria-label="حذف نتیجه"
+                title="حذف نتیجه"
+                @click="askDelete(r)"
+              >
+                <Icon name="lucide:trash-2" size="15" />
+              </button>
+            </div>
           </div>
           <div class="lr__value-row">
             <span class="lr__value" :class="r.isAbnormal ? 'lr__value--abnormal' : ''">
@@ -87,6 +98,10 @@
             <span v-if="r.isAbnormal" class="app-pill app-pill--rose">
               <Icon name="lucide:alert-triangle" size="11" />
               غیرطبیعی
+            </span>
+            <span v-if="r.reviewStatus === 'ai_pending'" class="app-pill app-pill--amber">
+              <Icon name="lucide:bot" size="11" />
+              نیازمند بازبینی
             </span>
           </div>
           <div class="lr__foot">
@@ -124,6 +139,17 @@
     </template>
 
     <PatientSearchDialog v-model="patientSearchOpen" @select="onPatientSelected" />
+
+    <UiConfirmDialog
+      v-model="deleteOpen"
+      title="حذف نتیجهٔ آزمایش"
+      :message="deleteTarget ? `آیا از حذف «${deleteTarget.testName}» اطمینان دارید؟ این عمل قابل بازگشت نیست.` : ''"
+      confirm-label="حذف"
+      cancel-label="انصراف"
+      variant="danger"
+      :loading="deleting"
+      @confirm="doDelete"
+    />
   </div>
 </template>
 
@@ -150,6 +176,7 @@ interface LabResultItem {
   referenceRangeHigh?: string | null
   isAbnormal?: boolean | null
   performedDate: string | null
+  reviewStatus?: string | null
 }
 
 interface AttachmentDoc {
@@ -170,6 +197,9 @@ const results = ref<LabResultItem[]>([])
 const documents = ref<AttachmentDoc[]>([])
 const loading = ref(false)
 const busyDocs = ref(new Set<string>())
+const deleteOpen = ref(false)
+const deleteTarget = ref<LabResultItem | null>(null)
+const deleting = ref(false)
 
 const activeCategory = ref('all')
 const searchQuery = ref('')
@@ -232,6 +262,33 @@ function reference(r: LabResultItem): string {
 
 function onPatientSelected(p: PatientOption) {
   selectedPatient.value = p
+}
+
+function askDelete(result: LabResultItem) {
+  deleteTarget.value = result
+  deleteOpen.value = true
+}
+
+async function doDelete() {
+  if (!deleteTarget.value) return
+  deleting.value = true
+  try {
+    const res = await apiFetch<{ success: boolean }>(`/api/lab-results/${deleteTarget.value.id}`, {
+      method: 'DELETE',
+    })
+    if (res?.success) {
+      $toast.success('نتیجهٔ آزمایش حذف شد')
+      deleteOpen.value = false
+      deleteTarget.value = null
+      await fetchAll()
+    } else {
+      $toast.error('حذف نتیجه انجام نشد')
+    }
+  } catch {
+    $toast.error('حذف نتیجه انجام نشد')
+  } finally {
+    deleting.value = false
+  }
 }
 
 watch(selectedPatient, (p) => {
@@ -355,6 +412,17 @@ async function downloadDoc(doc: AttachmentDoc) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.lr__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.lr__delete {
+  color: var(--app-expense);
 }
 
 .lr__test {
