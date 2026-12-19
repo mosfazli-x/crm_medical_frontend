@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 /**
  * Animated counter — animates from 0 to target value.
  */
-export function useCounter(target: number, duration = 1800) {
+export function useCountUp(target: number, duration = 1800) {
   const value = ref(0)
   let rafId: number | null = null
 

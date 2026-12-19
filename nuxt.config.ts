@@ -57,14 +57,14 @@ export default defineNuxtConfig({
     },
   },
   css: [
-    './app/assets/css/tailwind.css',
-    './app/assets/css/fonts.css',
-    './app/assets/css/main.css',
-    './app/assets/css/design-system.css',
-    './app/assets/css/mobile-auth.css',
-    './app/assets/css/landing-page.css',
-    './app/assets/css/immersive.css',
-    './app/assets/css/scroll-story.css',
+    '~/assets/css/tailwind.css',
+    '~/assets/css/fonts.css',
+    '~/assets/css/main.css',
+    '~/assets/css/design-system.css',
+    '~/assets/css/mobile-auth.css',
+    '~/assets/css/landing-page.css',
+    '~/assets/css/immersive.css',
+    '~/assets/css/scroll-story.css',
     'driver.js/dist/driver.css'
   ],
 

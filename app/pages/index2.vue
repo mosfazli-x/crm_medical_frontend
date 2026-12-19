@@ -118,10 +118,10 @@ const { x: glowX, y: glowY, visible: glowVisible } = useCursorGlow()
 
 const { isLight, toggleTheme, initTheme: initLandingTheme } = useLandingTheme()
 
-const { value: statDoctors, animate: animateDoctors } = useCounter(15, 1600)
-const { value: statYears, animate: animateYears } = useCounter(10, 1400)
-const { value: statSatisfaction, animate: animateSatisfaction } = useCounter(98, 1800)
-const { value: statPatients, animate: animatePatients } = useCounter(12, 1200)
+const { value: statDoctors, animate: animateDoctors } = useCountUp(15, 1600)
+const { value: statYears, animate: animateYears } = useCountUp(10, 1400)
+const { value: statSatisfaction, animate: animateSatisfaction } = useCountUp(98, 1800)
+const { value: statPatients, animate: animatePatients } = useCountUp(12, 1200)
 const statsAnimated = ref(false)
 
 function animateStats() {
