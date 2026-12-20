@@ -185,6 +185,28 @@
                 {{ t('followups.usingClinicDefault', { days: defaultReminderDays }) }}
               </p>
             </div>
+
+            <!-- ── AI visit scribe ── -->
+            <div class="scribe-launcher">
+              <div class="scribe-launcher__head">
+                <span class="asa-tint asa-tint--teal asa-tint--sm"><v-icon size="18">mdi-microphone-message</v-icon></span>
+                <div class="min-w-0!">
+                  <p class="scribe-launcher__title">{{ t('visitScribe.launcher.title') }}</p>
+                  <p class="scribe-launcher__sub">{{ t('visitScribe.launcher.subtitle') }}</p>
+                </div>
+                <v-spacer />
+                <button
+                  v-if="isEditMode && currentVisitId"
+                  type="button"
+                  class="asa-btn asa-btn--primary asa-btn--sm"
+                  @click="openScribeDialog"
+                >
+                  <v-icon size="16">mdi-microphone-message</v-icon>
+                  {{ t('visitScribe.launcher.open') }}
+                </button>
+                <span v-else class="asa-pill asa-pill--amber">{{ t('visitScribe.launcher.saveFirst') }}</span>
+              </div>
+            </div>
           </div>
         </v-card-text>
 
@@ -235,6 +257,13 @@
     </v-dialog>
   </UiPageContainer>
   <HandwritingDialog v-model="visitNotesHwOpen" :label="visitNotesHwLabel" @insert="applyVisitNotesHw" />
+  <VisitScribeDialog
+    v-model:is-open="scribeDialogOpen"
+    :visit-id="currentVisitId"
+    :patient-name="scribePatientName"
+    :visit-date-label="dialogSubtitle"
+    @approved="onScribeApproved"
+  />
 </template>
 
 <script setup lang="ts">
@@ -247,6 +276,7 @@ import faLocale from '@fullcalendar/core/locales/fa'
 import enGbLocale from '@fullcalendar/core/locales/en-gb'
 import moment from 'moment-jalaali'
 import HandwritingDialog from '~/components/HandwritingDialog.vue'
+import VisitScribeDialog from '~/components/VisitScribeDialog.vue'
 
 const { t, tm, locale } = useI18n()
 const { pn } = useLang()
@@ -476,6 +506,43 @@ function applyVisitNotesHw(text: string) {
   visitNotesHwCallback.value?.(text)
 }
 
+// ── AI visit scribe ──────────────────────────────
+const scribeDialogOpen = ref(false)
+const scribePatientName = computed(() => {
+  const patientId = newVisit.value.patientId
+  if (!patientId) return ''
+  const found = patients.value.find((p: any) => p.id === patientId)
+  return found?.fullName || ''
+})
+
+function openScribeDialog() {
+  if (!isEditMode.value || !currentVisitId.value) return
+  scribeDialogOpen.value = true
+}
+
+/** Applies the approved draft's effect on the visit dialog and the calendar. */
+async function onScribeApproved() {
+  const visitId = currentVisitId.value
+  if (!visitId) return
+  try {
+    const res = await apiFetch<{ success?: boolean; data?: VisitDetail }>(`/api/visits/${visitId}`)
+    if (res?.success && res.data) {
+      const detail = res.data
+      newVisit.value.notes = detail.notes || ''
+      if (detail.status) newVisit.value.status = detail.status
+      const nextVisitDate = detail.nextVisitDate ? moment(detail.nextVisitDate).format('YYYY-MM-DD') : ''
+      const reminderDaysBefore = detail.reminderDaysBefore ?? null
+      newVisit.value.nextVisitDate = nextVisitDate
+      newVisit.value.reminderDaysBefore = reminderDaysBefore
+      editOriginal.value = { nextVisitDate, reminderDaysBefore }
+    }
+  } catch {
+    // Non-fatal: the calendar still refreshes below.
+  }
+  await loadEvents()
+  calendarRef.value?.getApi()?.refetchEvents()
+}
+
 // ── Navigation & views ───────────────────────────
 function calendarNav(action: 'prev' | 'today' | 'next') {
   const api = calendarRef.value?.getApi()
@@ -528,6 +595,7 @@ watch(eventsLoadedOnce, (v) => {
 
 // ── Dialog helpers ───────────────────────────────
 const closeVisitDialog = () => {
+  scribeDialogOpen.value = false
   visitDialog.value = false
   isEditMode.value = false
   currentVisitId.value = null
@@ -1107,6 +1175,35 @@ useSeoMeta({
 
 .fu-section__hint {
   margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--asa-label-2);
+}
+
+/* ── AI visit scribe launcher ──────────────────── */
+.scribe-launcher {
+  border: 1px solid color-mix(in srgb, var(--asa-accent) 28%, transparent);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--asa-accent) 5%, transparent);
+  padding: 0.75rem 0.875rem;
+}
+
+.scribe-launcher__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.scribe-launcher__title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--asa-label);
+}
+
+.scribe-launcher__sub {
+  margin: 0.125rem 0 0;
   font-size: 0.75rem;
   line-height: 1.6;
   color: var(--asa-label-2);

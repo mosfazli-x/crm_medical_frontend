@@ -720,6 +720,230 @@
     "noVisits": "No appointments yet",
     "legendTitle": "Visit types"
   },
+  "visitScribe": {
+    "title": "AI Visit Scribe",
+    "subtitle": "Turn the visit conversation into a structured note",
+    "close": "Close",
+    "loading": "Loading visit information...",
+    "steps": {
+      "consent": "Consent",
+      "record": "Record",
+      "processing": "Processing",
+      "transcript": "Review transcript",
+      "draft": "Review draft",
+      "done": "Approved"
+    },
+    "consent": {
+      "heading": "Prepare to record the visit",
+      "intro": "This tool records the visit conversation, transcribes it, and prepares a clinical draft for your review. Nothing is written to the record without your explicit approval.",
+      "privacyTitle": "Privacy and retention",
+      "privacyBody": "The audio file is used only for processing, stored in private server storage, and deleted automatically once the retention window ends. The transcript and draft are visible only to you for this visit.",
+      "language": "Conversation language",
+      "languages": {
+        "fa": "Persian",
+        "en": "English",
+        "auto": "Detect language automatically"
+      },
+      "confirmRecording": "The patient has consented to recording this visit's conversation.",
+      "confirmAi": "I understand the transcript will be sent to an AI service to generate the summary draft.",
+      "continue": "Start recording",
+      "retryLoad": "Try again"
+    },
+    "recorder": {
+      "heading": "Press the microphone button to start recording",
+      "hint": "Record the visit conversation clearly in a low-noise environment. When finished, you can play back and review the audio.",
+      "maxDuration": "Maximum recording length: {minutes} minutes",
+      "start": "Start recording",
+      "stop": "Stop recording",
+      "recording": "Recording the conversation...",
+      "requesting": "Requesting microphone access...",
+      "unsupported": "Your browser does not support audio recording. Please use a recent browser version.",
+      "permissionDenied": "Microphone access was denied. Please allow access in your browser settings.",
+      "noMicrophone": "No microphone was found on this device.",
+      "startFailed": "Audio recording could not be started.",
+      "recorderFailed": "Recording stopped unexpectedly.",
+      "emptyRecording": "No audio was captured. Please try again.",
+      "tooLarge": "The audio file is larger than allowed. Please make a shorter recording.",
+      "failedTitle": "Processing the conversation failed",
+      "retry": "Retry transcription",
+      "retryHint": "The audio file is saved; you can retry transcription without recording again.",
+      "orRecordNew": "Or record the conversation again",
+      "previewTitle": "Review the recording",
+      "previewHint": "Play the audio before submitting and re-record if needed.",
+      "size": "Size: {size}",
+      "rerecord": "Re-record",
+      "upload": "Upload and transcribe",
+      "uploading": "Uploading audio..."
+    },
+    "processing": {
+      "transcribing": "Transcribing the conversation...",
+      "transcribingHint": "This step may take a few minutes depending on the recording length. You can close this window; processing continues in the background.",
+      "extracting": "Generating the clinical summary draft...",
+      "extractingHint": "The visit text is being analyzed and turned into a structured summary. The result will appear as soon as it is ready.",
+      "closeHint": "If you close this window, reopening it will show the result for this same visit.",
+      "pollError": "Fetching the processing status failed. Please check your connection.",
+      "recheck": "Check status again"
+    },
+    "transcript": {
+      "heading": "Review the transcript",
+      "hint": "Compare the text below with the actual conversation and correct it if needed. The next draft is generated from this text.",
+      "label": "Conversation transcript",
+      "placeholder": "Visit conversation transcript...",
+      "originalShow": "Show original transcript",
+      "originalHide": "Hide original transcript",
+      "originalLabel": "Original transcript produced by the speech-to-text service",
+      "detectedLanguage": "Detected language: {language}",
+      "wordCount": "{count} words",
+      "save": "Save transcript changes",
+      "generate": "Generate summary draft",
+      "regenerate": "Retry generating the draft",
+      "emptyError": "The transcript cannot be empty.",
+      "extractionFailed": "Generating the summary draft failed",
+      "editsHint": "You can save transcript edits, but after editing you must generate the draft again."
+    },
+    "draft": {
+      "heading": "Review and edit the draft",
+      "hint": "This draft is an AI suggestion and may be incomplete or incorrect. Before approving, verify every item against what the patient said and your examination.",
+      "warnings": "System warnings",
+      "transcriptRef": "Source transcript",
+      "showTranscript": "Show transcript",
+      "hideTranscript": "Hide transcript",
+      "editTranscript": "Edit transcript",
+      "noDraft": "No draft available.",
+      "unsaved": "You have unsaved changes.",
+      "confidence": {
+        "high": "High confidence",
+        "medium": "Medium confidence",
+        "low": "Low confidence"
+      },
+      "source": {
+        "stated": "Stated in conversation",
+        "inferred": "Inferred"
+      },
+      "soap": {
+        "title": "Clinical summary (SOAP)",
+        "placeholder": "Text for this section..."
+      },
+      "vitals": {
+        "title": "Vital signs",
+        "empty": "No vital signs were extracted.",
+        "add": "Add vital signs",
+        "remove": "Remove vital signs",
+        "bmi": "Calculated BMI: {value}",
+        "bmiHint": "Calculated from the entered weight and height.",
+        "fields": {
+          "bloodPressureSystolic": "Systolic blood pressure",
+          "bloodPressureDiastolic": "Diastolic blood pressure",
+          "heartRate": "Heart rate",
+          "respiratoryRate": "Respiratory rate",
+          "temperatureCelsius": "Temperature",
+          "oxygenSaturation": "Oxygen saturation",
+          "weightKg": "Weight",
+          "heightCm": "Height",
+          "painScore": "Pain score",
+          "notes": "Notes"
+        },
+        "units": {
+          "bloodPressureSystolic": "mmHg",
+          "bloodPressureDiastolic": "mmHg",
+          "heartRate": "bpm",
+          "respiratoryRate": "/min",
+          "temperatureCelsius": "°C",
+          "oxygenSaturation": "%",
+          "weightKg": "kg",
+          "heightCm": "cm",
+          "painScore": "0-10"
+        }
+      },
+      "diagnoses": {
+        "title": "Diagnoses",
+        "empty": "No diagnoses recorded.",
+        "add": "Add diagnosis",
+        "remove": "Remove diagnosis",
+        "description": "Diagnosis description",
+        "status": "Diagnosis status",
+        "icd": "ICD-10 code",
+        "icdPlaceholder": "Search codes or diagnosis titles...",
+        "icdNoResults": "No code found.",
+        "icdError": "Code search failed.",
+        "notes": "Notes",
+        "statuses": {
+          "confirmed": "Confirmed",
+          "suspected": "Suspected",
+          "differential": "Differential",
+          "historical": "Historical"
+        }
+      },
+      "followUp": {
+        "title": "Follow-up and next visit",
+        "empty": "No follow-up date set.",
+        "add": "Add follow-up",
+        "remove": "Remove follow-up",
+        "date": "Next visit date",
+        "instructions": "Follow-up instructions"
+      },
+      "apply": {
+        "title": "Apply to the visit record",
+        "hint": "Choose which sections are saved to the visit after your approval. Empty items are ignored.",
+        "soap": "Apply clinical summary (empty sections are ignored)",
+        "vitals": "Create new vital signs record",
+        "diagnoses": "Add diagnoses",
+        "followUp": "Set the next visit date",
+        "overwrite": "Overwrite fields that already have a value",
+        "overwriteHint": "By default, fields that already have a value are not overwritten and are listed as skipped.",
+        "conflicts": "These fields already have a value in the visit and will not change without overwrite permission:"
+      }
+    },
+    "fields": {
+      "chiefComplaint": "Chief complaint",
+      "historyOfPresentIllness": "History of present illness",
+      "symptoms": "Symptoms",
+      "examination": "Examination",
+      "findings": "Findings",
+      "assessment": "Assessment",
+      "plan": "Plan",
+      "nextVisitDate": "Next visit date"
+    },
+    "actions": {
+      "discard": "Discard",
+      "discardConfirm": "Discard this recording session and draft?",
+      "discardYes": "Yes, discard",
+      "discardNo": "Cancel",
+      "saveDraft": "Save draft",
+      "approve": "Approve and save to visit",
+      "validationDescription": "Enter a description for every diagnosis or remove it.",
+      "editTranscriptConfirm": "When you edit the transcript, the current draft is kept but you must regenerate it after saving the transcript.",
+      "editTranscriptConfirmYes": "Back to transcript"
+    },
+    "done": {
+      "title": "Draft saved to the visit",
+      "hint": "The approved changes were saved to the visit record.",
+      "updatedFields": "Updated fields",
+      "skippedFields": "Skipped fields",
+      "vitals": "Vital signs",
+      "diagnoses": "{count} diagnoses recorded",
+      "nextVisit": "Next visit",
+      "noChanges": "No changes were applied to the visit.",
+      "approvedAt": "Approved at: {date}"
+    },
+    "toasts": {
+      "transcriptSaved": "Transcript saved.",
+      "draftSaved": "Draft saved.",
+      "approved": "Draft approved and saved to the visit.",
+      "alreadyApproved": "This draft was already approved.",
+      "discarded": "Visit scribe session discarded."
+    },
+    "errors": {
+      "requestFailed": "The request failed. Please try again.",
+      "loadFailed": "Loading visit scribe information failed."
+    },
+    "launcher": {
+      "title": "AI Visit Scribe",
+      "subtitle": "Record the conversation, transcribe it, and generate a summary draft for your review",
+      "open": "Start visit recording",
+      "saveFirst": "Save the visit first to use this feature"
+    }
+  },
   "visitTypes": {
     "title": "Visit Types",
     "subtitle": "Manage and configure your visit types",
