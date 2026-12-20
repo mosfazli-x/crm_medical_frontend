@@ -565,3 +565,14 @@ export interface PatientsListResponse {
   data: PatientListItem[]
   pagination?: PatientPagination
 }
+
+export interface PatientClinicalSummary {
+  summary: string
+  provider: string
+  model: string
+  generatedAt: string
+  cached: boolean
+  stale: boolean
+  warning?: string
+  disclaimer: string
+}

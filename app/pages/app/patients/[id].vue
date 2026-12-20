@@ -82,6 +82,70 @@
 
       <!-- ─── Overview ─── -->
       <template v-if="activeTab === 'overview'">
+        <div class="app-section">
+          <h2>
+            <Icon name="lucide:sparkles" size="16" class="pr-ai-head__icon" />
+            خلاصه هوش مصنوعی
+          </h2>
+          <button
+            type="button"
+            class="pr-ai-refresh"
+            :disabled="summaryLoading || summaryRefreshing"
+            @click="loadClinicalSummary(true)"
+          >
+            <Icon
+              :name="summaryRefreshing ? 'lucide:loader-2' : 'lucide:refresh-cw'"
+              size="14"
+              :class="{ 'pr-spin': summaryRefreshing }"
+            />
+            {{ summaryRefreshing ? 'در حال تحلیل…' : 'خلاصه جدید' }}
+          </button>
+        </div>
+        <section class="app-card pr-ai">
+          <div v-if="summaryLoading" class="pr-ai__loading" aria-label="در حال تولید خلاصه بالینی">
+            <div class="pr-ai__thinking">
+              <Icon name="lucide:sparkles" size="16" />
+              <span>در حال تحلیل پرونده و تولید خلاصه بالینی…</span>
+            </div>
+            <div class="app-skel" style="height: 13px; width: 46%;" />
+            <div class="app-skel" style="height: 12px; width: 96%;" />
+            <div class="app-skel" style="height: 12px; width: 88%;" />
+            <div class="app-skel" style="height: 12px; width: 72%;" />
+          </div>
+
+          <div v-else-if="summaryError" class="pr-ai__error">
+            <span class="pr-ai__error-icon"><Icon name="lucide:cloud-off" size="20" /></span>
+            <p>{{ summaryError }}</p>
+            <button type="button" class="app-btn app-btn--ghost" style="width: auto;" @click="loadClinicalSummary(false)">
+              تلاش دوباره
+            </button>
+          </div>
+
+          <template v-else-if="summary">
+            <div v-if="summary.warning" class="pr-ai__warning">
+              <Icon name="lucide:alert-triangle" size="15" />
+              <span>{{ summary.warning }}</span>
+            </div>
+            <p class="pr-ai__text">{{ summary.summary }}</p>
+            <div class="pr-ai__meta">
+              <span class="app-pill app-pill--teal">
+                <Icon name="lucide:sparkles" size="11" /> تولید هوش مصنوعی
+              </span>
+              <span class="pr-ai__meta-item">
+                <Icon name="lucide:clock" size="12" /> {{ jDateTime(summary.generatedAt) }}
+              </span>
+              <span v-if="summary.cached" class="pr-ai__meta-item">
+                <Icon name="lucide:database" size="12" /> نسخه ذخیره‌شده
+              </span>
+              <span v-if="summary.model" class="pr-ai__meta-item" dir="ltr">{{ summary.model }}</span>
+            </div>
+            <p class="pr-ai__disclaimer">
+              <Icon name="lucide:info" size="13" />
+              <span>{{ summary.disclaimer || 'این خلاصه به کمک هوش مصنوعی تهیه شده است و جایگزین قضاوت بالینی پزشک نیست.' }}</span>
+            </p>
+          </template>
+        </section>
+
         <div class="pr-stats app-mt-16">
           <div class="app-stat">
             <span class="app-stat__label"><Icon name="lucide:stethoscope" size="14" /> ویزیت‌ها</span>
@@ -446,6 +510,7 @@
 import moment from 'moment-jalaali'
 import type {
   PatientFullProfile,
+  PatientClinicalSummary,
   ProfileAttachment,
 } from '~/types/patient'
 import { INSURANCE_TYPES, type InsuranceTypeKey } from '~/types/insurance'
@@ -467,6 +532,52 @@ const loading = ref(true)
 const error = ref(false)
 
 const jDate = (value?: string | null) => (value ? moment(value).format('jD jMMMM jYYYY') : '—')
+const jDateTime = (value?: string | null) => (value ? moment(value).format('jYYYY/jMM/jDD HH:mm') : '—')
+
+const summary = ref<PatientClinicalSummary | null>(null)
+const summaryLoading = ref(false)
+const summaryRefreshing = ref(false)
+const summaryError = ref('')
+
+function summaryErrorMessage(err: unknown): string {
+  const error = err as {
+    statusCode?: number
+    status?: number
+    response?: { status?: number }
+    data?: { error?: string }
+  }
+  const status = error?.statusCode || error?.status || error?.response?.status
+  if (status === 503) return 'سرویس هوش مصنوعی در حال حاضر در دسترس نیست یا پیکربندی نشده است.'
+  if (status === 429) return 'سرویس هوش مصنوعی شلوغ است؛ لطفاً چند لحظه بعد دوباره تلاش کنید.'
+  if (status === 504) return 'زمان تولید خلاصه به پایان رسید؛ لطفاً دوباره تلاش کنید.'
+  if (status === 404) return 'پرونده این بیمار یافت نشد.'
+  return 'تولید خلاصه بالینی ناموفق بود؛ لطفاً دوباره تلاش کنید.'
+}
+
+async function loadClinicalSummary(refresh = false) {
+  if (!canViewClinical.value) return
+  if (summaryLoading.value || summaryRefreshing.value) return
+
+  if (refresh) summaryRefreshing.value = true
+  else summaryLoading.value = true
+  summaryError.value = ''
+
+  try {
+    const res = await apiFetch<{ success: boolean; data: PatientClinicalSummary }>(
+      `/api/patients/${id.value}/clinical-summary${refresh ? '?refresh=1' : ''}`,
+    )
+    if (res?.success && res.data) {
+      summary.value = res.data
+    } else {
+      summaryError.value = 'تولید خلاصه بالینی ناموفق بود؛ لطفاً دوباره تلاش کنید.'
+    }
+  } catch (err) {
+    summaryError.value = summaryErrorMessage(err)
+  } finally {
+    summaryLoading.value = false
+    summaryRefreshing.value = false
+  }
+}
 
 async function load() {
   if (!canViewClinical.value) {
@@ -1135,6 +1246,7 @@ watch(allAttachments, (files) => {
 onMounted(() => {
   void load()
   void loadNotes()
+  void loadClinicalSummary()
 })
 </script>
 
@@ -1515,6 +1627,144 @@ onMounted(() => {
 
 .pr-summary__label {
   font-size: 11px;
+  color: var(--app-muted);
+}
+
+/* ─── AI clinical summary ─── */
+.pr-ai-head__icon {
+  color: var(--app-brand);
+  vertical-align: -2px;
+  margin-inline-end: 5px;
+}
+
+.pr-ai-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 2px;
+  border: none;
+  background: transparent;
+  color: var(--app-brand-deep);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dark .pr-ai-refresh {
+  color: var(--app-brand-ink);
+}
+
+.pr-ai-refresh:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pr-ai {
+  padding: 14px 16px;
+  overflow: hidden;
+  background: linear-gradient(160deg, var(--app-brand-soft), var(--app-surface) 55%);
+}
+
+.dark .pr-ai {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.045), var(--app-surface) 55%);
+}
+
+.pr-ai__loading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pr-ai__thinking {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--app-brand-deep);
+}
+
+.dark .pr-ai__thinking {
+  color: var(--app-brand-ink);
+}
+
+.pr-ai__error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 8px;
+  text-align: center;
+  color: var(--app-muted);
+}
+
+.pr-ai__error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: var(--app-amber-soft);
+  color: var(--app-amber);
+}
+
+.pr-ai__error p {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.8;
+}
+
+.pr-ai__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--app-amber-soft);
+  color: var(--app-amber);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.pr-ai__text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 2.05;
+  color: var(--app-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pr-ai__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border);
+}
+
+.pr-ai__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--app-muted);
+}
+
+.pr-ai__disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.7;
   color: var(--app-muted);
 }
 
