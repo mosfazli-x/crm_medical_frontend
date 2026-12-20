@@ -548,6 +548,7 @@ function summaryErrorMessage(err: unknown): string {
   }
   const status = error?.statusCode || error?.status || error?.response?.status
   if (status === 503) return 'سرویس هوش مصنوعی در حال حاضر در دسترس نیست یا پیکربندی نشده است.'
+  if (status === 502) return 'سرویس هوش مصنوعی در دسترس نیست یا پاسخ معتبری برنگرداند؛ لطفاً چند لحظه بعد دوباره تلاش کنید.'
   if (status === 429) return 'سرویس هوش مصنوعی شلوغ است؛ لطفاً چند لحظه بعد دوباره تلاش کنید.'
   if (status === 504) return 'زمان تولید خلاصه به پایان رسید؛ لطفاً دوباره تلاش کنید.'
   if (status === 404) return 'پرونده این بیمار یافت نشد.'
