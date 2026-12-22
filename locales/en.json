@@ -36,6 +36,12 @@
       "one": "Tap the Share button in Safari's toolbar.",
       "two": "Choose \"Add to Home Screen\".",
       "three": "Tap \"Add\" to place the clinic icon on your device."
+    },
+    "appMode": {
+      "toApp": "App version",
+      "toAppLabel": "Switch to the app (PWA) version",
+      "toStandard": "Standard version",
+      "toStandardLabel": "Switch to the standard website version"
     }
   },
   "notFound": {

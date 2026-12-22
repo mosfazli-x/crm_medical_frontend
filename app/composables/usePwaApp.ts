@@ -17,6 +17,30 @@ export const APP_HOME = '/app'
 const isStandalone = ref(false)
 let bound = false
 
+// Set when the user explicitly opts into the standard website from inside the
+// installed app, so the standalone entry redirect stays out of the way until
+// they switch back to the app shell.
+const STANDARD_MODE_KEY = 'pwa_standard_mode'
+
+export function isStandardModeForced(): boolean {
+  if (!import.meta.client) return false
+  try {
+    return window.localStorage.getItem(STANDARD_MODE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setStandardModeForced(value: boolean): void {
+  if (!import.meta.client) return
+  try {
+    if (value) window.localStorage.setItem(STANDARD_MODE_KEY, '1')
+    else window.localStorage.removeItem(STANDARD_MODE_KEY)
+  } catch {
+    // Storage can be unavailable (private mode); navigation still works.
+  }
+}
+
 function detectStandalone(): boolean {
   if (!import.meta.client) return false
   const matches = (query: string) => {
@@ -63,6 +87,8 @@ export function usePwaApp() {
     isAppEntryRoute,
     resolveAppEntryRoute,
     detectStandalone,
+    isStandardModeForced,
+    setStandardModeForced,
     init,
   }
 }

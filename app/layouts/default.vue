@@ -606,6 +606,7 @@
 
     <!-- The support widget stays outside v-app so its fixed layers are never clipped. -->
     <SupportFaqWidget />
+    <AppModeToggle />
   </v-locale-provider>
 </template>
 

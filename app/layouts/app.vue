@@ -79,6 +79,7 @@
     </div>
 
     <AppSplashScreen />
+    <AppModeToggle />
   </div>
 </template>
 

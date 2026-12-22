@@ -1,5 +1,5 @@
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
-import { usePwaApp } from '~/composables/usePwaApp'
+import { usePwaApp, isStandardModeForced } from '~/composables/usePwaApp'
 
 /**
  * When the clinic PWA is launched as an installed app (standalone display
@@ -19,6 +19,8 @@ export default defineNuxtPlugin((nuxtApp) => {
   const router = nuxtApp.$router
 
   const steer = (route: Pick<RouteLocationNormalizedLoaded, 'path' | 'query' | 'hash'>) => {
+    // The user explicitly chose the standard website from inside the app.
+    if (isStandardModeForced()) return
     const target = resolveAppEntryRoute(route.path, route.query)
     if (target) void router.replace({ path: target, query: route.query, hash: route.hash })
   }
