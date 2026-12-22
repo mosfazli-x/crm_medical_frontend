@@ -726,12 +726,24 @@
     "close": "Close",
     "loading": "Loading visit information...",
     "steps": {
+      "visit": "Select visit",
       "consent": "Consent",
       "record": "Record",
       "processing": "Processing",
       "transcript": "Review transcript",
       "draft": "Review draft",
       "done": "Approved"
+    },
+    "visitPicker": {
+      "heading": "Which visit are we recording?",
+      "hint": "The conversation is recorded for the selected visit. After your approval, only the checked items are saved to that visit and the patient record.",
+      "empty": "No visits have been recorded for this patient yet.",
+      "createNew": "Create a new visit and start recording",
+      "creating": "Creating visit...",
+      "createHint": "If today's visit is not registered yet, this button creates a new visit for today.",
+      "createFailed": "Creating a new visit failed. Please try again.",
+      "continue": "Continue",
+      "defaultVisitType": "Initial Visit"
     },
     "consent": {
       "heading": "Prepare to record the visit",
@@ -811,6 +823,9 @@
       "editTranscript": "Edit transcript",
       "noDraft": "No draft available.",
       "unsaved": "You have unsaved changes.",
+      "selection": {
+        "include": "Save this item"
+      },
       "confidence": {
         "high": "High confidence",
         "medium": "Medium confidence",
@@ -885,6 +900,8 @@
       "apply": {
         "title": "Apply to the visit record",
         "hint": "Choose which sections are saved to the visit after your approval. Empty items are ignored.",
+        "selectedCount": "{count} item(s) selected to save",
+        "confirmHint": "Only checked items are saved to the patient record after approval. Use the checkbox next to each item to include or exclude it.",
         "soap": "Apply clinical summary (empty sections are ignored)",
         "vitals": "Create new vital signs record",
         "diagnoses": "Add diagnoses",
@@ -912,6 +929,7 @@
       "saveDraft": "Save draft",
       "approve": "Approve and save to visit",
       "validationDescription": "Enter a description for every diagnosis or remove it.",
+      "validationSelection": "Select at least one item to save, or discard this session.",
       "editTranscriptConfirm": "When you edit the transcript, the current draft is kept but you must regenerate it after saving the transcript.",
       "editTranscriptConfirmYes": "Back to transcript"
     },
@@ -1885,6 +1903,121 @@
     "noTrendPoints": "No trend points recorded for this test.",
     "resultUpdated": "Test result updated successfully",
     "resultUpdateError": "Error updating result"
+  },
+  "labIntelligence": {
+    "title": "AI Laboratory Result Intelligence",
+    "subtitle": "Deterministic validation, longitudinal trends and clinician-reviewed clinical interpretation",
+    "analyze": "Analyze results",
+    "reanalyze": "Re-analyze",
+    "refresh": "Refresh",
+    "loading": "Loading analysis...",
+    "analyzing": "Analyzing results...",
+    "emptyTitle": "No intelligence analysis yet for this patient",
+    "emptyDesc": "Run an analysis to evaluate results deterministically and, when AI is enabled, generate a clinician-reviewable interpretation.",
+    "analyzeError": "Failed to analyze laboratory results",
+    "loadError": "Failed to load laboratory analysis",
+    "reviewError": "Failed to save clinician review",
+    "analysisReady": "Laboratory analysis is ready",
+    "reviewSaved": "Analysis changes saved",
+    "approved": "Laboratory analysis approved",
+    "dismissed": "Laboratory analysis dismissed",
+    "generatedAt": "Generated at",
+    "staleTitle": "Laboratory results have changed since this analysis",
+    "staleDesc": "Run a new analysis to update the evaluation and interpretation; the current analysis may not include newly added or removed results.",
+    "summary": {
+      "total": "Total results",
+      "abnormal": "Out of range",
+      "critical": "Critical",
+      "trends": "Trends available"
+    },
+    "alerts": {
+      "title": "Critical alerts",
+      "requiresAck": "Requires clinician action",
+      "acknowledged": "Note: result acknowledged in laboratory workflow",
+      "manual": "Manual flag",
+      "threshold": "Critical threshold"
+    },
+    "status": {
+      "normal": "Normal",
+      "low": "Low",
+      "high": "High",
+      "abnormal": "Abnormal",
+      "unknown": "Unknown"
+    },
+    "reviewStatus": {
+      "pending_review": "Pending review",
+      "edited": "Edited",
+      "approved": "Clinician approved",
+      "dismissed": "Dismissed"
+    },
+    "aiStatus": {
+      "ok": "AI interpretation",
+      "disabled": "Deterministic interpretation (AI disabled)",
+      "unavailable": "Deterministic interpretation (AI unavailable)",
+      "failed": "Deterministic interpretation (AI failed)",
+      "not_needed": "Deterministic interpretation"
+    },
+    "aiFallbackNote": "This interpretation was produced by the deterministic engine and requires clinician review.",
+    "aiError": "AI service error",
+    "panels": {
+      "cbc": "Complete blood count",
+      "iron": "Iron studies",
+      "glycemic": "Glucose and diabetes",
+      "thyroid": "Thyroid",
+      "urinalysis": "Urinalysis",
+      "pregnancy": "Pregnancy labs",
+      "other": "Other tests"
+    },
+    "result": {
+      "value": "Value",
+      "reference": "Reference range",
+      "source": "Range source",
+      "reportedRange": "Reported range",
+      "pregnancyRange": "Pregnancy",
+      "unknownNote": "No valid reference range was available; this result must not be treated as normal.",
+      "abnormalCount": "{count} out of range",
+      "criticalCount": "{count} critical"
+    },
+    "trend": {
+      "up": "Increasing",
+      "down": "Decreasing",
+      "stable": "Stable",
+      "unknown": "Unknown",
+      "crossed": "Crossed reference boundary",
+      "previous": "Previous value",
+      "points": "{count} points"
+    },
+    "report": {
+      "title": "Clinical interpretation",
+      "clinicalSummary": "Clinical summary",
+      "panelInterpretations": "Panel interpretations",
+      "crossPanel": "Cross-panel considerations",
+      "patientExplanation": "Patient explanation",
+      "limitations": "Limitations",
+      "warnings": "Warnings",
+      "keyFindings": "Key findings",
+      "followUp": "Follow-up considerations",
+      "emptyList": "None recorded."
+    },
+    "review": {
+      "title": "Clinician review",
+      "approve": "Approve analysis",
+      "edit": "Edit interpretation",
+      "saveEdit": "Save edit",
+      "cancel": "Cancel",
+      "dismiss": "Dismiss analysis",
+      "confirmDismiss": "Confirm dismissal",
+      "dismissReason": "Dismissal reason",
+      "dismissReasonPlaceholder": "Enter the reason for dismissal...",
+      "doctorNote": "Clinician note",
+      "doctorNotePlaceholder": "Enter your clinical note or corrections...",
+      "editHint": "You can edit the clinical summary, panel interpretations and patient explanation. Enter list items one per line.",
+      "dismissHint": "Record the reason for dismissal. Dismissed analyses are not shown as approved.",
+      "approvedNote": "This analysis was approved by a clinician and can no longer be edited or dismissed.",
+      "editedBy": "Last reviewed",
+      "dismissedReason": "Dismissal reason",
+      "save": "Save changes"
+    }
   },
   "documentIntelligence": {
     "title": "Document Intelligence",

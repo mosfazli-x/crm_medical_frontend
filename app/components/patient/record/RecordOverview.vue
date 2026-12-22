@@ -223,6 +223,12 @@
     <section class="ro-quick">
       <p class="ro-quick__title">{{ t('patientRecord.overview.quickActions') }}</p>
       <div class="ro-quick__grid">
+        <button v-if="canScribe" type="button" class="ro-quick__btn ro-quick__btn--scribe" @click="emit('action', 'scribe')">
+          <span class="ro-quick__ic ro-quick__ic--accent" aria-hidden="true">
+            <v-icon size="17">mdi-microphone-message</v-icon>
+          </span>
+          <span>{{ t('visitScribe.launcher.open') }}</span>
+        </button>
         <button type="button" class="ro-quick__btn" @click="emit('action', 'note')">
           <span class="ro-quick__ic ro-quick__ic--orange" aria-hidden="true">
             <v-icon size="17">mdi-note-plus-outline</v-icon>
@@ -258,11 +264,11 @@ import { formatFileSize } from '~/composables/usePatientRecord'
 import RecordPanel from '~/components/patient/record/RecordPanel.vue'
 import RecordEmpty from '~/components/patient/record/RecordEmpty.vue'
 
-const props = defineProps<{ record: PatientRecordModel }>()
+const props = defineProps<{ record: PatientRecordModel; canScribe?: boolean }>()
 
 const emit = defineEmits<{
   (e: 'go', section: string): void
-  (e: 'action', action: 'note' | 'document' | 'edit'): void
+  (e: 'action', action: 'note' | 'document' | 'edit' | 'scribe'): void
 }>()
 
 const { t } = useI18n()
@@ -763,6 +769,17 @@ function documentIcon(mime: string): string {
 .ro-quick__ic--green {
   background: var(--asa-green-soft);
   color: var(--asa-green);
+}
+
+.ro-quick__ic--accent {
+  background: var(--asa-accent-soft);
+  color: var(--asa-accent-deep);
+}
+
+.ro-quick__btn--scribe {
+  border-color: color-mix(in srgb, var(--asa-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--asa-accent) 6%, transparent);
+  font-weight: 700;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -72,6 +72,13 @@ export interface ScribeDraft {
   warnings: string[]
 }
 
+/** Visit entry shown in the patient-record visit picker. */
+export interface ScribeVisitOption {
+  id: string
+  label: string
+  type?: string | null
+}
+
 export interface ScribeSession {
   id: string
   visitId: string

@@ -12,6 +12,13 @@
       @review="reviewPendingResults"
     />
 
+    <LabIntelligencePanel
+      ref="intelligenceRef"
+      :patient-id="patientId"
+      :result-ids="resultIds"
+      :results-loading="loadingResults"
+    />
+
     <!-- Add Result Dialog -->
     <v-dialog v-model="addDialog" max-width="580" persistent class="backdrop-blur-sm">
       <div class="!bg-white !rounded-2xl !border !border-zinc-200/80 !shadow-2xl !overflow-hidden">
@@ -264,6 +271,7 @@ import Activity from '~/components/icons/Activity.vue'
 import Trash2 from '~/components/icons/Trash2.vue'
 import HandwritingDialog from '~/components/HandwritingDialog.vue'
 import LabReviewPanel from '~/components/lab/LabReviewPanel.vue'
+import LabIntelligencePanel from '~/components/lab/LabIntelligencePanel.vue'
 
 const props = defineProps<{ patientId: string }>()
 
@@ -300,7 +308,13 @@ interface ApiResponse<T> {
 // Data
 // ─────────────────────────────────────────────
 const results = ref<LabResult[]>([])
+const resultIds = computed(() => results.value.map((result) => result.id))
 const loadingResults = ref(false)
+const intelligenceRef = ref<{ refresh: () => Promise<void> } | null>(null)
+
+async function refreshIntelligence() {
+  await intelligenceRef.value?.refresh()
+}
 
 const addDialog = ref(false)
 const submitting = ref(false)
@@ -441,6 +455,7 @@ async function acknowledgeResult(result: LabResult) {
     if (res.success) {
       $toast.success(t('labResults.acknowledged'))
       await fetchResults()
+      await refreshIntelligence()
     } else {
       $toast.error(res.error || t('labResults.acknowledgeFailed'))
     }
@@ -458,6 +473,7 @@ async function reviewPendingResults() {
     if (res.success) {
       $toast.success(t('labResults.aiReviewCompleted'))
       await fetchResults()
+      await refreshIntelligence()
     } else {
       $toast.error(res.error || t('labResults.aiReviewError'))
     }
@@ -513,6 +529,7 @@ async function submitManualResult() {
       $toast.success(t('labResults.resultSaved'))
       addDialog.value = false
       await fetchResults()
+      await refreshIntelligence()
     } else {
       $toast.error(res.error || t('labResults.resultSaveError'))
     }
@@ -631,6 +648,7 @@ async function deleteResult() {
       deleteResultDialog.value = false
       deleteTarget.value = null
       await fetchResults()
+      await refreshIntelligence()
     } else {
       $toast.error(res.error || t('labResults.deleteError'))
     }

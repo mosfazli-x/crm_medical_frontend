@@ -147,6 +147,15 @@
           </div>
           <div class="pr-main__actions">
             <button
+              v-if="canUseScribe"
+              type="button"
+              class="asa-btn asa-btn--primary asa-btn--sm"
+              @click="openScribe"
+            >
+              <v-icon size="15">mdi-microphone-message</v-icon>
+              <span>{{ t('visitScribe.launcher.open') }}</span>
+            </button>
+            <button
               v-if="activeSection !== 'overview'"
               type="button"
               class="asa-btn asa-btn--ghost asa-btn--sm"
@@ -165,6 +174,7 @@
         <RecordOverview
           v-if="activeSection === 'overview'"
           :record="record"
+          :can-scribe="canUseScribe"
           @go="go"
           @action="onQuickAction"
         />
@@ -304,6 +314,17 @@
       </template>
     </UiDialog>
 
+    <!-- AI visit scribe (patient record summary) -->
+    <VisitScribeDialog
+      v-model:is-open="scribeOpen"
+      :visit-id="null"
+      :patient-id="patientId"
+      :patient-name="record.identity.fullName"
+      :visits="scribeVisits"
+      @approved="onScribeApproved"
+      @visit-created="onScribeVisitCreated"
+    />
+
     <!-- Edit dialog lives here so every section can open it -->
     <PatientFormDialog />
   </UiPageContainer>
@@ -330,6 +351,8 @@ import RecordVaccinations from '~/components/patient/record/RecordVaccinations.v
 import RecordVisits from '~/components/patient/record/RecordVisits.vue'
 import LabDocumentsSection from '~/components/lab/LabDocumentsSection.vue'
 import RecordConsents from '~/components/patient/record/RecordConsents.vue'
+import VisitScribeDialog from '~/components/VisitScribeDialog.vue'
+import type { ScribeVisitOption } from '~/composables/useVisitScribe'
 
 type SectionKey =
   | 'overview'
@@ -366,6 +389,9 @@ const { can } = usePermissions()
 const { user } = useAuth()
 
 const canViewClinical = computed(() => can('patients.clinical'))
+const canUseScribe = computed(
+  () => Boolean(user.value && ['admin_doctor', 'doctor'].includes(user.value.role)),
+)
 
 // The full record page is clinical-only. Demographics staff are sent back to
 // the patient list, where they can still open the basic profile or edit form.
@@ -517,10 +543,35 @@ const railAlerts = computed(() => {
 })
 
 // ─── Actions ───
-function onQuickAction(action: 'note' | 'document' | 'edit') {
+function onQuickAction(action: 'note' | 'document' | 'edit' | 'scribe') {
   if (action === 'note') void addNote()
   else if (action === 'document') void openLabDocuments()
+  else if (action === 'scribe') openScribe()
   else openEditRecord()
+}
+
+// ─── AI visit scribe ───
+const { formatJalaliDate } = useFormatting()
+const scribeOpen = ref(false)
+const scribeVisits = computed<ScribeVisitOption[]>(() =>
+  record.value.visits.map(visit => ({
+    id: visit.id,
+    label: visit.date ? formatJalaliDate(visit.date) : '',
+    type: visit.type || '',
+  })),
+)
+
+function openScribe() {
+  if (!canUseScribe.value) return
+  scribeOpen.value = true
+}
+
+async function onScribeApproved() {
+  await refreshAll()
+}
+
+async function onScribeVisitCreated() {
+  await refreshProfile()
 }
 
 function openEditRecord() {

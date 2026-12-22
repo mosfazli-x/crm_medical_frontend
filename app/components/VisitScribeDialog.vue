@@ -19,7 +19,7 @@
           <button
             type="button"
             class="sc-x"
-            :disabled="busy === 'upload' || busy === 'create' || busy === 'discard'"
+            :disabled="busy === 'upload' || busy === 'create' || busy === 'discard' || creatingVisit"
             :aria-label="t('visitScribe.close')"
             @click="closeDialog"
           >
@@ -33,6 +33,63 @@
         <div v-if="view === 'loading'" class="sc-state">
           <v-progress-circular indeterminate size="30" width="3" color="#5f8feb" />
           <p class="sc-state__text">{{ t('visitScribe.loading') }}</p>
+        </div>
+
+        <!-- Visit picker (patient record mode: no visit was preselected) -->
+        <div v-else-if="view === 'visit-picker'" class="sc-stack">
+          <div>
+            <h3 class="sc-section__title"><v-icon size="17">mdi-calendar-text-outline</v-icon>{{ t('visitScribe.visitPicker.heading') }}</h3>
+            <p class="sc-hint mt-1!">{{ t('visitScribe.visitPicker.hint') }}</p>
+          </div>
+
+          <div v-if="pickerError" class="sc-alert sc-alert--rose">
+            <v-icon size="18">mdi-alert-circle-outline</v-icon>
+            <p class="sc-alert__text">{{ pickerError }}</p>
+          </div>
+
+          <div
+            v-if="visitOptions.length"
+            class="sc-visit-list"
+            role="radiogroup"
+            :aria-label="t('visitScribe.visitPicker.heading')"
+          >
+            <label
+              v-for="option in visitOptions"
+              :key="option.id"
+              class="sc-visit"
+              :class="{ 'sc-visit--on': pickerVisitId === option.id }"
+            >
+              <input
+                v-model="pickerVisitId"
+                type="radio"
+                name="sc-visit-picker"
+                class="sc-visit__radio"
+                :value="option.id"
+              >
+              <span class="sc-visit__body">
+                <span class="sc-visit__label">{{ option.label || '—' }}</span>
+                <span v-if="option.type" class="asa-pill asa-pill--teal">{{ option.type }}</span>
+              </span>
+              <v-icon v-if="pickerVisitId === option.id" size="18" class="sc-visit__check">mdi-check-circle</v-icon>
+            </label>
+          </div>
+          <div v-else class="sc-empty">
+            <p class="sc-hint">{{ t('visitScribe.visitPicker.empty') }}</p>
+          </div>
+
+          <div class="sc-visit-create">
+            <button
+              type="button"
+              class="asa-btn asa-btn--ghost asa-btn--sm"
+              :disabled="!patientId || creatingVisit"
+              @click="createVisitForScribe"
+            >
+              <v-progress-circular v-if="creatingVisit" indeterminate size="14" width="2" color="#5f8feb" />
+              <v-icon v-else size="15">mdi-plus</v-icon>
+              {{ creatingVisit ? t('visitScribe.visitPicker.creating') : t('visitScribe.visitPicker.createNew') }}
+            </button>
+            <p class="sc-hint">{{ t('visitScribe.visitPicker.createHint') }}</p>
+          </div>
         </div>
 
         <!-- Consent -->
@@ -310,7 +367,16 @@
               <div class="sc-stack">
                 <div v-for="key in SOAP_KEYS" :key="key" class="pf-field">
                   <div class="sc-label-row">
-                    <span class="asa-field-label mb-0!">{{ t(`visitScribe.fields.${key}`) }}</span>
+                    <label class="sc-pick">
+                      <input
+                        v-model="selectedSoap[key]"
+                        type="checkbox"
+                        class="sc-check"
+                        :disabled="!draftForm.soap[key].text.trim()"
+                        :aria-label="t('visitScribe.draft.selection.include')"
+                      >
+                      <span class="asa-field-label mb-0!">{{ t(`visitScribe.fields.${key}`) }}</span>
+                    </label>
                     <span class="sc-chips">
                       <span class="asa-pill" :class="confidenceClass(draftForm.soap[key].confidence)">
                         {{ t(`visitScribe.draft.confidence.${draftForm.soap[key].confidence}`) }}
@@ -320,16 +386,18 @@
                       </span>
                     </span>
                   </div>
-                  <v-textarea
-                    :model-value="draftForm.soap[key].text"
-                    :rows="key === 'chiefComplaint' ? 2 : 3"
-                    auto-grow
-                    variant="solo"
-                    density="comfortable"
-                    hide-details
-                    :placeholder="t('visitScribe.draft.soap.placeholder')"
-                    @update:model-value="(value) => setSoapText(key, value)"
-                  />
+                  <div :class="{ 'sc-field-off': !selectedSoap[key] }">
+                    <v-textarea
+                      :model-value="draftForm.soap[key].text"
+                      :rows="key === 'chiefComplaint' ? 2 : 3"
+                      auto-grow
+                      variant="solo"
+                      density="comfortable"
+                      hide-details
+                      :placeholder="t('visitScribe.draft.soap.placeholder')"
+                      @update:model-value="(value) => setSoapText(key, value)"
+                    />
+                  </div>
                 </div>
               </div>
             </section>
@@ -355,29 +423,41 @@
               <template v-if="draftForm.vitals">
                 <div class="sc-grid3">
                   <div v-for="field in vitalFields" :key="field.key" class="pf-field">
-                    <span class="asa-field-label">{{ t(`visitScribe.draft.vitals.fields.${field.key}`) }}</span>
-                    <v-text-field
-                      :model-value="vitalInputs[field.key]"
-                      inputmode="decimal"
-                      variant="solo"
-                      density="comfortable"
-                      hide-details
-                      :suffix="field.unit"
-                      @update:model-value="(value) => setVital(field.key, value)"
-                    />
+                    <label class="sc-pick">
+                      <input
+                        v-model="selectedVitals[field.key]"
+                        type="checkbox"
+                        class="sc-check"
+                        :aria-label="t('visitScribe.draft.selection.include')"
+                      >
+                      <span class="asa-field-label mb-0!">{{ t(`visitScribe.draft.vitals.fields.${field.key}`) }}</span>
+                    </label>
+                    <div :class="{ 'sc-field-off': !selectedVitals[field.key] }">
+                      <v-text-field
+                        :model-value="vitalInputs[field.key]"
+                        inputmode="decimal"
+                        variant="solo"
+                        density="comfortable"
+                        hide-details
+                        :suffix="field.unit"
+                        @update:model-value="(value) => setVital(field.key, value)"
+                      />
+                    </div>
                   </div>
                 </div>
                 <div class="pf-field">
                   <span class="asa-field-label">{{ t('visitScribe.draft.vitals.fields.notes') }}</span>
-                  <v-textarea
-                    :model-value="draftForm.vitals.notes || ''"
-                    rows="2"
-                    auto-grow
-                    variant="solo"
-                    density="comfortable"
-                    hide-details
-                    @update:model-value="setVitalsNotes"
-                  />
+                  <div :class="{ 'sc-field-off': !hasSelectedVital }">
+                    <v-textarea
+                      :model-value="draftForm.vitals.notes || ''"
+                      rows="2"
+                      auto-grow
+                      variant="solo"
+                      density="comfortable"
+                      hide-details
+                      @update:model-value="setVitalsNotes"
+                    />
+                  </div>
                 </div>
                 <p v-if="bmiPreview" class="sc-hint">
                   {{ t('visitScribe.draft.vitals.bmi', { value: pn(bmiPreview) }) }} · {{ t('visitScribe.draft.vitals.bmiHint') }}
@@ -410,6 +490,12 @@
               <div v-else class="sc-stack">
                 <div v-for="(dx, index) in draftForm.diagnoses" :key="index" class="sc-dx">
                   <div class="sc-dx__head">
+                    <input
+                      v-model="selectedDiagnoses[index]"
+                      type="checkbox"
+                      class="sc-check"
+                      :aria-label="t('visitScribe.draft.selection.include')"
+                    >
                     <span class="sc-dx__index">{{ pn(index + 1) }}</span>
                     <span class="sc-chips">
                       <span class="asa-pill" :class="confidenceClass(dx.confidence)">
@@ -489,7 +575,16 @@
             <!-- Follow-up -->
             <section class="sc-section">
               <div class="sc-section__head">
-                <h3 class="sc-section__title"><v-icon size="17">mdi-calendar-sync</v-icon>{{ t('visitScribe.draft.followUp.title') }}</h3>
+                <label class="sc-pick">
+                  <input
+                    v-model="selectedFollowUp"
+                    type="checkbox"
+                    class="sc-check"
+                    :disabled="!canApplyFollowUp"
+                    :aria-label="t('visitScribe.draft.selection.include')"
+                  >
+                  <h3 class="sc-section__title"><v-icon size="17">mdi-calendar-sync</v-icon>{{ t('visitScribe.draft.followUp.title') }}</h3>
+                </label>
                 <button v-if="draftForm.followUp" type="button" class="asa-btn asa-btn--ghost asa-btn--sm" @click="removeFollowUp">
                   <v-icon size="15">mdi-delete-outline</v-icon>
                   {{ t('visitScribe.draft.followUp.remove') }}
@@ -546,6 +641,12 @@
             <section class="sc-section">
               <h3 class="sc-section__title"><v-icon size="17">mdi-file-document-check-outline</v-icon>{{ t('visitScribe.draft.apply.title') }}</h3>
               <p class="sc-hint">{{ t('visitScribe.draft.apply.hint') }}</p>
+              <div class="sc-selection">
+                <span class="asa-pill" :class="hasSelection ? 'asa-pill--teal' : 'asa-pill--amber'">
+                  {{ t('visitScribe.draft.apply.selectedCount', { count: pn(selectedItemCount) }) }}
+                </span>
+                <p class="sc-hint">{{ t('visitScribe.draft.apply.confirmHint') }}</p>
+              </div>
               <div v-if="conflictFields.length" class="sc-alert sc-alert--amber">
                 <v-icon size="18">mdi-alert-outline</v-icon>
                 <div class="min-w-0!">
@@ -616,6 +717,19 @@
           <button type="button" class="asa-btn asa-btn--rose" :disabled="busy === 'discard'" @click="discardSession">
             <v-progress-circular v-if="busy === 'discard'" indeterminate size="16" width="2" color="#ffffff" />
             <template v-else>{{ t('visitScribe.actions.discardYes') }}</template>
+          </button>
+        </div>
+
+        <div v-else-if="view === 'visit-picker'" class="sc-foot__row">
+          <button type="button" class="asa-btn asa-btn--ghost" :disabled="creatingVisit" @click="closeDialog">{{ t('visitScribe.close') }}</button>
+          <div class="flex-1!" />
+          <button
+            type="button"
+            class="asa-btn asa-btn--primary"
+            :disabled="!pickerVisitId || creatingVisit"
+            @click="chooseVisit"
+          >
+            {{ t('visitScribe.visitPicker.continue') }}
           </button>
         </div>
 
@@ -696,7 +810,7 @@
             <v-progress-circular v-if="busy === 'draft'" indeterminate size="16" width="2" color="#5f8feb" />
             <template v-else>{{ t('visitScribe.actions.saveDraft') }}</template>
           </button>
-          <button type="button" class="asa-btn asa-btn--primary" :disabled="!!busy" @click="onApprove">
+          <button type="button" class="asa-btn asa-btn--primary" :disabled="!!busy || !hasSelection" @click="onApprove">
             <v-progress-circular v-if="busy === 'approve'" indeterminate size="16" width="2" color="#ffffff" />
             <v-icon v-else size="16">mdi-check-all</v-icon>
             {{ t('visitScribe.actions.approve') }}
@@ -727,6 +841,7 @@ import {
   type ScribeSoapKey,
   type ScribeVitalKey,
   type ScribeVitalsDraft,
+  type ScribeVisitOption,
 } from '~/composables/useVisitScribe'
 
 interface VisitSnapshot {
@@ -748,6 +863,7 @@ interface IcdOption {
 
 type DialogView =
   | 'loading'
+  | 'visit-picker'
   | 'consent'
   | 'record'
   | 'preview'
@@ -761,12 +877,16 @@ type MicState = 'idle' | 'requesting' | 'recording'
 
 const props = defineProps<{
   visitId: string | null
+  patientId?: string | null
   patientName?: string
   visitDateLabel?: string
+  /** Visits offered by the picker when no `visitId` is preselected (patient record mode). */
+  visits?: ScribeVisitOption[]
 }>()
 
 const emit = defineEmits<{
   approved: [session: ScribeSession]
+  visitCreated: [visit: ScribeVisitOption]
 }>()
 
 const isOpen = defineModel<boolean>('isOpen', { default: false })
@@ -833,6 +953,13 @@ const forceTranscript = ref(false)
 const confirmDiscard = ref(false)
 const isMobile = ref(false)
 
+/* ── Patient record mode: visit picker ── */
+const chosenVisitId = ref<string | null>(null)
+const pickerVisitId = ref<string | null>(null)
+const createdVisits = ref<ScribeVisitOption[]>([])
+const creatingVisit = ref(false)
+const pickerError = ref<string | null>(null)
+
 /* ── Consent ── */
 const language = ref<'fa' | 'en' | 'auto'>(locale.value === 'en' ? 'en' : 'fa')
 const consentRecording = ref(false)
@@ -868,11 +995,32 @@ const syncedDraftKey = ref('')
 const dirty = ref(false)
 const expandedTranscript = ref(false)
 const confirmEditTranscript = ref(false)
-const applySoap = ref(true)
-const applyVitals = ref(true)
-const applyDiagnoses = ref(true)
-const applyFollowUpDate = ref(true)
 const overwriteExisting = ref(false)
+
+/* ── Per-item confirmation (doctor checks what should be saved) ── */
+const selectedSoap = reactive<Record<ScribeSoapKey, boolean>>({
+  chiefComplaint: false,
+  historyOfPresentIllness: false,
+  symptoms: false,
+  examination: false,
+  findings: false,
+  assessment: false,
+  plan: false,
+})
+const selectedVitals = reactive<Record<ScribeVitalKey, boolean>>({
+  bloodPressureSystolic: false,
+  bloodPressureDiastolic: false,
+  heartRate: false,
+  respiratoryRate: false,
+  temperatureCelsius: false,
+  oxygenSaturation: false,
+  weightKg: false,
+  heightCm: false,
+  painScore: false,
+})
+const selectedDiagnoses = ref<boolean[]>([])
+const selectedFollowUp = ref(false)
+
 const vitalInputs = reactive<Record<ScribeVitalKey, string>>({
   bloodPressureSystolic: '',
   bloodPressureDiastolic: '',
@@ -915,8 +1063,23 @@ const vitalFields = computed(() =>
 
 const consentReady = computed(() => consentRecording.value && consentAi.value)
 
+/* ── Target visit (fixed in calendar mode, picked in patient record mode) ── */
+const targetVisitId = computed<string | null>(() => props.visitId ?? chosenVisitId.value)
+
+const visitOptions = computed<ScribeVisitOption[]>(() => {
+  const merged = new Map<string, ScribeVisitOption>()
+  for (const option of [...(props.visits ?? []), ...createdVisits.value]) {
+    if (option && option.id && !merged.has(option.id)) merged.set(option.id, option)
+  }
+  return [...merged.values()]
+})
+
+const activeVisitOption = computed<ScribeVisitOption | null>(() =>
+  visitOptions.value.find((option) => option.id === targetVisitId.value) ?? null,
+)
+
 const headerSubtitle = computed(() => {
-  const parts = [props.patientName, props.visitDateLabel].filter(
+  const parts = [props.patientName, props.visitDateLabel || activeVisitOption.value?.label].filter(
     (part): part is string => Boolean(part && part.trim()),
   )
   return parts.length ? parts.join(' · ') : t('visitScribe.subtitle')
@@ -925,7 +1088,8 @@ const headerSubtitle = computed(() => {
 /* ── Derived view state ── */
 const view = computed<DialogView>(() => {
   if (loading.value) return 'loading'
-  if (isOpen.value && props.visitId && initializedFor.value !== props.visitId) return 'loading'
+  if (!targetVisitId.value) return 'visit-picker'
+  if (isOpen.value && initializedFor.value !== targetVisitId.value) return 'loading'
   const current = session.value
   if (!current) return 'consent'
   if (current.status === 'approved') return 'done'
@@ -949,6 +1113,8 @@ const view = computed<DialogView>(() => {
 
 const stepLabel = computed(() => {
   switch (view.value) {
+    case 'visit-picker':
+      return t('visitScribe.steps.visit')
     case 'consent':
       return t('visitScribe.steps.consent')
     case 'record':
@@ -1023,6 +1189,89 @@ const canApplyDiagnoses = computed(() => (draftForm.value?.diagnoses.length ?? 0
 
 const canApplyFollowUp = computed(() => Boolean(draftForm.value?.followUp?.nextVisitDate))
 
+/* ── Confirmation selection (only checked items are saved) ── */
+const selectedSoapCount = computed(() => {
+  const form = draftForm.value
+  if (!form) return 0
+  return SOAP_KEYS.filter((key) => selectedSoap[key] && form.soap[key].text.trim().length > 0).length
+})
+
+const selectedVitalCount = computed(() => {
+  const vitals = draftForm.value?.vitals
+  if (!vitals) return 0
+  return VITAL_KEYS.filter((key) => selectedVitals[key] && typeof vitals[key] === 'number').length
+})
+
+const selectedDiagnosisCount = computed(() => {
+  const diagnoses = draftForm.value?.diagnoses ?? []
+  return diagnoses.filter((dx, index) => selectedDiagnoses.value[index] && dx.description.trim().length > 0).length
+})
+
+const selectedFollowUpCount = computed(() => (selectedFollowUp.value && canApplyFollowUp.value ? 1 : 0))
+
+const selectedItemCount = computed(
+  () => selectedSoapCount.value + selectedVitalCount.value + selectedDiagnosisCount.value + selectedFollowUpCount.value,
+)
+const hasSelection = computed(() => selectedItemCount.value > 0)
+const hasSelectedVital = computed(() => selectedVitalCount.value > 0)
+
+/** The section checkboxes act as select-all toggles for their items. */
+const applySoap = computed<boolean>({
+  get: () => {
+    const form = draftForm.value
+    if (!form) return false
+    const filled = SOAP_KEYS.filter((key) => form.soap[key].text.trim().length > 0)
+    return filled.length > 0 && filled.every((key) => selectedSoap[key])
+  },
+  set: (value) => {
+    const form = draftForm.value
+    if (!form) return
+    for (const key of SOAP_KEYS) {
+      selectedSoap[key] = Boolean(value) && form.soap[key].text.trim().length > 0
+    }
+  },
+})
+
+const applyVitals = computed<boolean>({
+  get: () => {
+    const vitals = draftForm.value?.vitals
+    if (!vitals) return false
+    const filled = VITAL_KEYS.filter((key) => typeof vitals[key] === 'number')
+    return filled.length > 0 && filled.every((key) => selectedVitals[key])
+  },
+  set: (value) => {
+    const vitals = draftForm.value?.vitals
+    if (!vitals) return
+    for (const key of VITAL_KEYS) {
+      selectedVitals[key] = Boolean(value) && typeof vitals[key] === 'number'
+    }
+  },
+})
+
+const applyDiagnoses = computed<boolean>({
+  get: () => {
+    const diagnoses = draftForm.value?.diagnoses ?? []
+    let any = false
+    for (let index = 0; index < diagnoses.length; index += 1) {
+      if (!diagnoses[index].description.trim()) continue
+      any = true
+      if (!selectedDiagnoses.value[index]) return false
+    }
+    return any
+  },
+  set: (value) => {
+    const diagnoses = draftForm.value?.diagnoses ?? []
+    selectedDiagnoses.value = diagnoses.map((dx) => Boolean(value) && dx.description.trim().length > 0)
+  },
+})
+
+const applyFollowUpDate = computed<boolean>({
+  get: () => selectedFollowUp.value && canApplyFollowUp.value,
+  set: (value) => {
+    selectedFollowUp.value = Boolean(value) && canApplyFollowUp.value
+  },
+})
+
 const conflictFields = computed<string[]>(() => {
   const snapshot = visitSnapshot.value
   const form = draftForm.value
@@ -1038,10 +1287,11 @@ const conflictFields = computed<string[]>(() => {
   }
   const conflicts: string[] = []
   for (const key of SOAP_KEYS) {
+    if (!selectedSoap[key]) continue
     const incoming = form.soap[key]?.text.trim() ?? ''
     if (incoming && existing[key] && existing[key] !== incoming) conflicts.push(key)
   }
-  const incomingDate = form.followUp?.nextVisitDate ?? null
+  const incomingDate = selectedFollowUp.value ? form.followUp?.nextVisitDate ?? null : null
   const existingDate = snapshot.nextVisitDate ? String(snapshot.nextVisitDate).slice(0, 10) : ''
   if (incomingDate && existingDate && existingDate !== incomingDate) conflicts.push('nextVisitDate')
   return conflicts
@@ -1052,7 +1302,11 @@ const followUpDateModel = computed<string | null>({
   set: (value) => {
     const followUp = draftForm.value?.followUp
     if (!followUp) return
-    followUp.nextVisitDate = typeof value === 'string' && value.trim() ? value.trim() : null
+    const next = typeof value === 'string' && value.trim() ? value.trim() : null
+    const hadDate = Boolean(followUp.nextVisitDate)
+    followUp.nextVisitDate = next
+    if (!hadDate && next) selectedFollowUp.value = true
+    else if (!next) selectedFollowUp.value = false
     dirty.value = true
   },
 })
@@ -1132,11 +1386,8 @@ watch(session, (current) => {
       syncedDraftKey.value = key
       draftForm.value = cloneDraft(current.draft)
       hydrateVitalInputs(draftForm.value.vitals)
+      syncSelectionFromDraft(draftForm.value)
       dirty.value = false
-      applySoap.value = true
-      applyVitals.value = true
-      applyDiagnoses.value = true
-      applyFollowUpDate.value = true
       overwriteExisting.value = false
       expandedTranscript.value = false
       confirmEditTranscript.value = false
@@ -1146,26 +1397,54 @@ watch(session, (current) => {
 
 watch(isOpen, (open) => {
   if (open) {
-    void initialize()
+    pickerError.value = null
+    if (targetVisitId.value) void initialize()
+    else syncPickerSelection()
   } else {
+    initializeToken += 1
+    loading.value = false
     stopPolling()
     confirmDiscard.value = false
     confirmEditTranscript.value = false
+    if (!props.visitId) {
+      chosenVisitId.value = null
+      pickerVisitId.value = null
+      initializedFor.value = null
+      activeSessionId.value = null
+      session.value = null
+      visitSnapshot.value = null
+      resetSessionUi()
+      consentRecording.value = false
+      consentAi.value = false
+    }
   }
 })
 
+watch(targetVisitId, (visitId) => {
+  if (!isOpen.value) return
+  stopPolling()
+  session.value = null
+  activeSessionId.value = null
+  visitSnapshot.value = null
+  pickerError.value = null
+  resetSessionUi()
+  if (visitId) void initialize()
+})
+
 watch(
-  () => props.visitId,
+  () => props.patientId,
   () => {
-    if (!isOpen.value) return
-    stopPolling()
-    session.value = null
-    activeSessionId.value = null
-    visitSnapshot.value = null
-    resetSessionUi()
-    void initialize()
+    chosenVisitId.value = null
+    pickerVisitId.value = null
+    createdVisits.value = []
+    pickerError.value = null
+    if (isOpen.value && !props.visitId) syncPickerSelection()
   },
 )
+
+watch(visitOptions, () => {
+  if (isOpen.value && !targetVisitId.value) syncPickerSelection()
+})
 
 /* ── Pure helpers ── */
 function toLatinDigits(value: string): string {
@@ -1258,6 +1537,19 @@ function prepareDraftPayload(form: ScribeDraft): ScribeDraft {
   return payload
 }
 
+function syncSelectionFromDraft(draft: ScribeDraft | null) {
+  for (const key of SOAP_KEYS) {
+    selectedSoap[key] = Boolean(draft?.soap[key]?.text.trim())
+  }
+  for (const key of VITAL_KEYS) {
+    selectedVitals[key] = typeof draft?.vitals?.[key] === 'number'
+  }
+  selectedDiagnoses.value = draft
+    ? draft.diagnoses.map((diagnosis) => diagnosis.description.trim().length > 0)
+    : []
+  selectedFollowUp.value = Boolean(draft?.followUp?.nextVisitDate)
+}
+
 function resetSessionUi() {
   draftForm.value = null
   syncedDraftKey.value = ''
@@ -1271,16 +1563,78 @@ function resetSessionUi() {
   syncedTranscript.value = ''
   uploadError.value = null
   micError.value = null
-  applySoap.value = true
-  applyVitals.value = true
-  applyDiagnoses.value = true
-  applyFollowUpDate.value = true
   overwriteExisting.value = false
+  syncSelectionFromDraft(null)
   hydrateVitalInputs(null)
   icdResults.value = []
   icdError.value = false
   cancelIcdSearch()
   clearPendingRecording()
+}
+
+/* ── Patient record mode: visit picker ── */
+function syncPickerSelection() {
+  const options = visitOptions.value
+  if (!pickerVisitId.value || !options.some((option) => option.id === pickerVisitId.value)) {
+    pickerVisitId.value = options[0]?.id ?? null
+  }
+}
+
+function chooseVisit() {
+  const visitId = pickerVisitId.value
+  if (!visitId) return
+  pickerError.value = null
+  if (chosenVisitId.value === visitId) {
+    if (initializedFor.value !== visitId) void initialize()
+    return
+  }
+  chosenVisitId.value = visitId
+}
+
+async function createVisitForScribe() {
+  const patientId = props.patientId
+  if (!patientId || creatingVisit.value) return
+  creatingVisit.value = true
+  pickerError.value = null
+  try {
+    const res = await apiFetch<{
+      success?: boolean
+      visit?: { id?: string; visitType?: string | null }
+    }>('/api/visits', {
+      method: 'POST',
+      body: {
+        patientId,
+        visitDate: new Date().toISOString(),
+        visitType: t('visitScribe.visitPicker.defaultVisitType'),
+      },
+    })
+    const visit = res?.visit
+    if (!res?.success || !visit?.id) throw new Error('visit_create_failed')
+    let label = ''
+    try {
+      label = new Intl.DateTimeFormat(locale.value === 'fa' ? 'fa-IR' : 'en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }).format(new Date())
+    } catch {
+      label = t('visitScribe.visitPicker.defaultVisitType')
+    }
+    const option: ScribeVisitOption = {
+      id: visit.id,
+      label,
+      type: visit.visitType || t('visitScribe.visitPicker.defaultVisitType'),
+    }
+    createdVisits.value = [option, ...createdVisits.value]
+    pickerVisitId.value = option.id
+    pickerError.value = null
+    emit('visitCreated', option)
+    chosenVisitId.value = option.id
+  } catch (err) {
+    pickerError.value = resolveScribeError(err, t('visitScribe.visitPicker.createFailed'))
+  } finally {
+    creatingVisit.value = false
+  }
 }
 
 /* ── Recorder ── */
@@ -1445,7 +1799,7 @@ function discardPendingRecording() {
 
 /* ── Session lifecycle ── */
 async function initialize() {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   if (!visitId) return
   const token = ++initializeToken
   loading.value = true
@@ -1466,6 +1820,9 @@ async function initialize() {
     const existing = sessions.find((item) => item.status !== 'discarded') ?? null
     initializedFor.value = visitId
     session.value = existing
+    if (existing && (existing.status === 'transcribing' || existing.status === 'extracting')) {
+      pollSession(visitId, existing.id)
+    }
   } catch (err) {
     if (token !== initializeToken) return
     initializeError.value = resolveScribeError(err, t('visitScribe.errors.loadFailed'))
@@ -1479,7 +1836,7 @@ function retryInitialize() {
 }
 
 async function confirmConsent() {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   if (!visitId || !consentReady.value) return
   initializeError.value = null
   try {
@@ -1492,7 +1849,7 @@ async function confirmConsent() {
 }
 
 async function uploadRecording() {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   const current = session.value
   const blob = pendingBlob.value
   if (!visitId || !current || !blob) return
@@ -1512,7 +1869,7 @@ async function uploadRecording() {
 }
 
 async function retryTranscription() {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   const current = session.value
   if (!visitId || !current) return
   try {
@@ -1526,7 +1883,7 @@ async function retryTranscription() {
 }
 
 async function recheckProcessing() {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   const current = session.value
   if (!visitId || !current) return
   apiError.value = null
@@ -1541,7 +1898,7 @@ async function recheckProcessing() {
 }
 
 async function saveTranscriptEdits(showToast = true) {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   const current = session.value
   if (!visitId || !current) return null
   const text = transcriptInput.value.trim()
@@ -1562,7 +1919,7 @@ async function saveTranscriptEdits(showToast = true) {
 }
 
 async function generateDraft() {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   const current = session.value
   if (!visitId || !current) return
   const text = transcriptInput.value.trim()
@@ -1592,7 +1949,7 @@ function backToTranscript() {
 }
 
 async function onSaveDraft() {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   const current = session.value
   const form = draftForm.value
   if (!visitId || !current || !form) return
@@ -1605,6 +1962,11 @@ async function onSaveDraft() {
     if (updated.draft) {
       draftForm.value = cloneDraft(updated.draft)
       hydrateVitalInputs(draftForm.value.vitals)
+      if (selectedDiagnoses.value.length !== draftForm.value.diagnoses.length) {
+        selectedDiagnoses.value = draftForm.value.diagnoses.map(
+          (diagnosis, index) => selectedDiagnoses.value[index] ?? diagnosis.description.trim().length > 0,
+        )
+      }
     }
     dirty.value = false
     $toast.success(t('visitScribe.toasts.draftSaved'))
@@ -1613,21 +1975,54 @@ async function onSaveDraft() {
   }
 }
 
+/** Only the checked diagnoses must have a description before approval. */
+function validateSelectedDraft(form: ScribeDraft): boolean {
+  for (let index = 0; index < form.diagnoses.length; index += 1) {
+    if (!selectedDiagnoses.value[index]) continue
+    if (!form.diagnoses[index].description.trim()) return false
+  }
+  return true
+}
+
+/** Keeps only the doctor-confirmed items in the payload sent for approval. */
+function buildApprovalDraft(form: ScribeDraft): ScribeDraft {
+  const payload = prepareDraftPayload(form)
+  for (const key of SOAP_KEYS) {
+    if (!selectedSoap[key]) payload.soap[key].text = ''
+  }
+  if (payload.vitals) {
+    for (const key of VITAL_KEYS) {
+      if (!selectedVitals[key]) payload.vitals[key] = null
+    }
+    const hasSelectedMeasurement = VITAL_KEYS.some((key) => payload.vitals?.[key] !== null)
+    if (!hasSelectedMeasurement) payload.vitals = null
+  }
+  payload.diagnoses = payload.diagnoses.filter((_, index) => selectedDiagnoses.value[index])
+  if (!selectedFollowUp.value || !payload.followUp?.nextVisitDate) {
+    payload.followUp = null
+  }
+  return payload
+}
+
 async function onApprove() {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   const current = session.value
   const form = draftForm.value
   if (!visitId || !current || !form) return
-  if (!validateDraftForSubmit(form)) {
+  if (!hasSelection.value) {
+    $toast.error(t('visitScribe.actions.validationSelection'))
+    return
+  }
+  if (!validateSelectedDraft(form)) {
     $toast.error(t('visitScribe.actions.validationDescription'))
     return
   }
   const payload: ScribeApprovePayload = {
-    draft: prepareDraftPayload(form),
-    applySoap: applySoap.value,
-    applyVitals: applyVitals.value && canApplyVitals.value,
-    applyDiagnoses: applyDiagnoses.value && canApplyDiagnoses.value,
-    applyFollowUpDate: applyFollowUpDate.value && canApplyFollowUp.value,
+    draft: buildApprovalDraft(form),
+    applySoap: selectedSoapCount.value > 0,
+    applyVitals: selectedVitalCount.value > 0,
+    applyDiagnoses: selectedDiagnosisCount.value > 0,
+    applyFollowUpDate: applyFollowUpDate.value,
     overwriteExistingFields: overwriteExisting.value,
   }
   try {
@@ -1643,7 +2038,7 @@ async function onApprove() {
 }
 
 async function discardSession() {
-  const visitId = props.visitId
+  const visitId = targetVisitId.value
   const current = session.value
   if (!visitId || !current) return
   try {
@@ -1664,6 +2059,7 @@ async function discardSession() {
 
 function closeDialog() {
   if (busy.value === 'upload' || busy.value === 'create' || busy.value === 'discard') return
+  if (creatingVisit.value) return
   if (micState.value === 'requesting') return
   if (micState.value === 'recording') {
     stopRecording()
@@ -1682,8 +2078,12 @@ function onDialogModel(value: boolean) {
 
 /* ── Draft mutators ── */
 function setSoapText(key: ScribeSoapKey, value: string | null) {
-  if (!draftForm.value) return
-  draftForm.value.soap[key].text = value ?? ''
+  const field = draftForm.value?.soap[key]
+  if (!field) return
+  const wasEmpty = field.text.trim().length === 0
+  field.text = value ?? ''
+  if (wasEmpty && field.text.trim().length > 0) selectedSoap[key] = true
+  else if (field.text.trim().length === 0) selectedSoap[key] = false
   dirty.value = true
 }
 
@@ -1692,7 +2092,11 @@ function setVital(key: ScribeVitalKey, value: string | null) {
   if (!vitals) return
   const raw = value ?? ''
   vitalInputs[key] = raw
-  vitals[key] = parseLocalizedNumber(raw)
+  const previous = vitals[key]
+  const parsed = parseLocalizedNumber(raw)
+  vitals[key] = parsed
+  if (parsed === null) selectedVitals[key] = false
+  else if (previous === null) selectedVitals[key] = true
   dirty.value = true
 }
 
@@ -1720,6 +2124,7 @@ function addVitals() {
     source: 'inferred',
   }
   hydrateVitalInputs(draftForm.value.vitals)
+  for (const key of VITAL_KEYS) selectedVitals[key] = false
   dirty.value = true
 }
 
@@ -1727,6 +2132,7 @@ function removeVitals() {
   if (!draftForm.value) return
   draftForm.value.vitals = null
   hydrateVitalInputs(null)
+  for (const key of VITAL_KEYS) selectedVitals[key] = false
   dirty.value = true
 }
 
@@ -1742,12 +2148,14 @@ function addDiagnosis() {
     confidence: 'high',
     source: 'inferred',
   })
+  selectedDiagnoses.value.push(true)
   dirty.value = true
 }
 
 function removeDiagnosis(index: number) {
   if (!draftForm.value) return
   draftForm.value.diagnoses.splice(index, 1)
+  selectedDiagnoses.value.splice(index, 1)
   dirty.value = true
 }
 
@@ -1774,12 +2182,14 @@ function addFollowUp() {
     confidence: 'high',
     source: 'inferred',
   }
+  selectedFollowUp.value = false
   dirty.value = true
 }
 
 function removeFollowUp() {
   if (!draftForm.value) return
   draftForm.value.followUp = null
+  selectedFollowUp.value = false
   dirty.value = true
 }
 
@@ -2235,6 +2645,111 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
+}
+
+/* Per-item confirmation checkboxes */
+.sc-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sc-check {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--asa-accent, #5f8feb);
+  cursor: pointer;
+}
+
+.sc-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.sc-field-off {
+  opacity: 0.5;
+  transition: opacity 150ms var(--ease-default);
+}
+
+.sc-selection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--asa-accent) 26%, transparent);
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, var(--asa-accent) 6%, transparent);
+}
+
+/* Visit picker (patient record mode) */
+.sc-visit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sc-visit {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.7rem 0.875rem;
+  border: 1px solid var(--asa-sep);
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, var(--asa-label) 3%, transparent);
+  cursor: pointer;
+  transition: border-color 150ms var(--ease-default), background-color 150ms var(--ease-default);
+}
+
+.sc-visit:hover {
+  border-color: color-mix(in srgb, var(--asa-accent) 40%, transparent);
+}
+
+.sc-visit--on {
+  border-color: color-mix(in srgb, var(--asa-accent) 55%, transparent);
+  background: var(--asa-accent-soft);
+}
+
+.sc-visit__radio {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--asa-accent, #5f8feb);
+  cursor: pointer;
+}
+
+.sc-visit__body {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+}
+
+.sc-visit__label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--asa-label);
+}
+
+.sc-visit__check {
+  flex-shrink: 0;
+  color: var(--asa-accent);
+}
+
+.sc-visit-create {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--asa-sep);
 }
 
 .sc-textarea :deep(textarea) {

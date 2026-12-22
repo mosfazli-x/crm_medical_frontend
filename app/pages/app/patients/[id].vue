@@ -146,6 +146,15 @@
           </template>
         </section>
 
+        <button v-if="canUseScribe" type="button" class="app-card pr-scribe app-mt-16" @click="scribeOpen = true">
+          <span class="pr-scribe__ic"><Icon name="lucide:mic" size="20" /></span>
+          <span class="pr-scribe__copy">
+            <span class="pr-scribe__title">ضبط ویزیت با هوش مصنوعی</span>
+            <span class="pr-scribe__desc">گفت‌وگوی ویزیت را ضبط کنید؛ پیش‌نویس خودکار پس از بازبینی و تأیید شما در پرونده ذخیره می‌شود.</span>
+          </span>
+          <Icon name="lucide:chevron-left" size="18" class="pr-scribe__arrow" />
+        </button>
+
         <div class="pr-stats app-mt-16">
           <div class="app-stat">
             <span class="app-stat__label"><Icon name="lucide:stethoscope" size="14" /> ویزیت‌ها</span>
@@ -503,6 +512,16 @@
       :loading="deleting"
       @confirm="doDelete"
     />
+
+    <VisitScribeDialog
+      v-model:is-open="scribeOpen"
+      :visit-id="null"
+      :patient-id="id"
+      :patient-name="fullName"
+      :visits="scribeVisits"
+      @approved="onScribeApproved"
+      @visit-created="onScribeVisitCreated"
+    />
   </div>
 </template>
 
@@ -514,13 +533,15 @@ import type {
   ProfileAttachment,
 } from '~/types/patient'
 import { INSURANCE_TYPES, type InsuranceTypeKey } from '~/types/insurance'
+import VisitScribeDialog from '~/components/VisitScribeDialog.vue'
+import type { ScribeVisitOption } from '~/composables/useVisitScribe'
 
 definePageMeta({ layout: 'app', appTitle: 'پروندهٔ بیمار', appBack: '/app/patients' })
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
 const { apiFetch } = useApi()
-const { token } = useAuth()
+const { user, token } = useAuth()
 const apiBase = useRuntimeConfig().public.apiBase
 const { pn, toPersianNum } = useLang()
 const { $toast } = useNuxtApp()
@@ -642,6 +663,39 @@ const visits = computed(() => profile.value?.visits ?? [])
 const latestVisit = computed(() => visits.value[0] ?? null)
 const pregnancies = computed(() => profile.value?.obstetricHistory?.pregnancies ?? [])
 const repro = computed(() => profile.value?.reproductiveHealth)
+
+// ─── AI visit scribe ───
+const scribeOpen = ref(false)
+const canUseScribe = computed(
+  () => Boolean(user.value && ['admin_doctor', 'doctor'].includes(user.value.role)),
+)
+const scribeVisits = computed<ScribeVisitOption[]>(() =>
+  [...visits.value]
+    .sort((a, b) => String(b.visitDate ?? '').localeCompare(String(a.visitDate ?? '')))
+    .map((visit) => ({
+      id: String(visit.id),
+      label: visit.visitDate ? jDate(visit.visitDate) : '',
+      type: visit.visitType || '',
+    })),
+)
+
+async function refreshProfileData() {
+  try {
+    const res = await apiFetch<{ success: boolean; data: PatientFullProfile }>(`/api/patients/${id.value}/profile`)
+    if (res?.success && res.data) profile.value = res.data
+  } catch {
+    // keep the currently loaded profile when the silent refresh fails
+  }
+}
+
+async function onScribeApproved() {
+  await refreshProfileData()
+  await loadNotes()
+}
+
+async function onScribeVisitCreated() {
+  await refreshProfileData()
+}
 
 // ─── Record group items ───
 type RecordItem = { id: string; title: string; sub?: string; tag?: string; tone?: string }
@@ -1766,6 +1820,67 @@ onMounted(() => {
   margin: 8px 0 0;
   font-size: 11px;
   line-height: 1.7;
+  color: var(--app-muted);
+}
+
+/* AI visit scribe launcher */
+.pr-scribe {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--app-brand) 28%, transparent);
+  background: linear-gradient(135deg, var(--app-brand-soft), var(--app-surface) 70%);
+  color: var(--app-text);
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.pr-scribe:hover {
+  transform: translateY(-1px);
+}
+
+.pr-scribe__ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 13px;
+  background: var(--app-brand);
+  color: #fff;
+}
+
+.pr-scribe__copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pr-scribe__title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--app-brand-deep);
+}
+
+.dark .pr-scribe__title {
+  color: var(--app-brand-ink);
+}
+
+.pr-scribe__desc {
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--app-muted);
+}
+
+.pr-scribe__arrow {
+  flex-shrink: 0;
   color: var(--app-muted);
 }
 

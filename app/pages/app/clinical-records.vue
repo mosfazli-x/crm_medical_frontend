@@ -68,6 +68,12 @@
                 {{ certaintyLabel(d.certainty) }}
               </span>
               <span class="app-pill app-pill--neutral">{{ formatJalaliDateShort(d.diagnosedAt) }}</span>
+              <span
+                v-if="d.codingSource === 'ai_assisted' || d.codingSource === 'icd_search'"
+                class="app-pill app-pill--indigo"
+              >
+                {{ codingSourceLabel(d.codingSource) }}
+              </span>
             </div>
             <p v-if="d.notes" class="cr-notes">{{ d.notes }}</p>
             <div class="cr-actions">
@@ -122,6 +128,154 @@
     <!-- ══════════ DIAGNOSIS SHEET ══════════ -->
     <AppSheet v-model="diagnosisOpen" :title="diagnosisForm.id ? 'ویرایش تشخیص' : 'ثبت تشخیص'">
       <div class="cr-form">
+        <AppField label="ویزیت مرتبط (اختیاری)">
+          <select v-model="diagnosisForm.visitId" class="cr-input">
+            <option value="">— بدون ویزیت —</option>
+            <option v-for="v in visits" :key="v.id" :value="v.id">
+              {{ visitOptionLabel(v) }}
+            </option>
+          </select>
+        </AppField>
+
+        <section class="cr-ai">
+          <div class="cr-ai__head">
+            <span class="app-row__title">دستیار کدگذاری ICD-10</span>
+            <span class="app-pill app-pill--indigo">هوش مصنوعی</span>
+          </div>
+          <p class="cr-ai__hint">
+            متن تشخیص را وارد کنید؛ پیشنهادها فقط پیشنهاد هستند و تا زمان ذخیره هیچ کدی ثبت نمی‌شود.
+          </p>
+
+          <AppField label="متن آزاد تشخیص">
+            <textarea
+              v-model="aiText"
+              class="cr-input"
+              rows="3"
+              placeholder="مثلاً GDM و کیست تخمدان راست"
+            />
+          </AppField>
+
+          <div class="cr-grid">
+            <AppField label="وضعیت بارداری (اختیاری)">
+              <select v-model="aiPregnancyStatus" class="cr-input">
+                <option value="">نامشخص / از پرونده</option>
+                <option value="pregnant">باردار</option>
+                <option value="not_pregnant">غیرباردار</option>
+                <option value="unknown">نامشخص</option>
+              </select>
+            </AppField>
+            <AppField v-if="aiPregnancyStatus === 'pregnant'" label="سن بارداری (هفته / روز)">
+              <div class="cr-ga">
+                <input v-model="aiGaWeeks" class="cr-input" type="number" min="0" max="45" placeholder="هفته" dir="ltr">
+                <input v-model="aiGaDays" class="cr-input" type="number" min="0" max="6" placeholder="روز" dir="ltr">
+              </div>
+            </AppField>
+          </div>
+
+          <button
+            type="button"
+            class="app-btn app-btn--ghost cr-ai__run"
+            :disabled="aiLoading || !aiText.trim()"
+            @click="runIcdSuggest"
+          >
+            <Icon v-if="aiLoading" name="lucide:loader-2" size="15" class="app-spin" />
+            <Icon v-else name="lucide:sparkles" size="15" />
+            دریافت پیشنهاد ICD-10
+          </button>
+
+          <div v-if="aiResponse" class="cr-ai__response">
+            <div class="cr-chips">
+              <span class="app-pill app-pill--neutral">{{ aiStatusLabel(aiResponse.meta.aiStatus) }}</span>
+              <span v-if="aiResponse.meta.fallbackUsed" class="app-pill app-pill--amber">رتبه‌بندی واژگانی</span>
+              <span class="app-pill app-pill--neutral">{{ pn(aiResponse.meta.catalogueSize) }} کد فعال</span>
+            </div>
+            <p v-for="(warning, wi) in aiResponse.warnings" :key="`aw-${wi}`" class="cr-ai__warning">
+              {{ warning }}
+            </p>
+
+            <div v-for="seg in aiResponse.segments" :key="`seg-${seg.index}`" class="cr-ai-seg">
+              <div class="cr-ai-seg__head">
+                <span class="app-row__title">{{ seg.originalText }}</span>
+                <span
+                  class="app-pill"
+                  :class="seg.eligibleForConfirmation ? 'app-pill--neutral' : 'app-pill--rose'"
+                >
+                  {{ clinicalStatusLabel(seg.clinicalStatus) }}
+                </span>
+              </div>
+              <span v-if="seg.requiresClarification" class="app-pill app-pill--amber">
+                نیاز به شفاف‌سازی
+              </span>
+              <p v-for="(warning, wi) in seg.warnings" :key="`sw-${seg.index}-${wi}`" class="cr-ai__warning">
+                {{ warning }}
+              </p>
+              <p
+                v-for="(item, ri) in seg.requiredInformation"
+                :key="`sr-${seg.index}-${ri}`"
+                class="cr-notes"
+              >
+                • {{ item }}
+              </p>
+              <p v-if="seg.noConfidentMatch" class="cr-ai__hint">
+                کد فعالی با تطابق کافی پیدا نشد؛ از جستجوی دستی ICD استفاده کنید.
+              </p>
+
+              <div v-if="visibleSuggestions(seg).length" class="cr-sugg-list">
+                <article
+                  v-for="s in visibleSuggestions(seg)"
+                  :key="`${seg.index}-${s.code}`"
+                  class="cr-sugg"
+                  :class="{ 'cr-sugg--on': diagnosisForm.icdCode === s.code }"
+                >
+                  <div class="cr-sugg__head">
+                    <span class="cr-icd__code" dir="ltr">{{ s.code }}</span>
+                    <span class="app-pill app-pill--neutral">{{ matchTypeLabel(s.matchType) }}</span>
+                    <span class="app-pill app-pill--neutral">{{ scorePct(s.relevanceScore) }}</span>
+                    <span
+                      v-if="s.codingSpecificity === 'unspecified'"
+                      class="app-pill app-pill--amber"
+                    >
+                      کد غیراختصاصی
+                    </span>
+                  </div>
+                  <div class="cr-sugg__title">{{ s.titleFa || s.description }}</div>
+                  <div v-if="s.titleFa" class="cr-sugg__sub" dir="ltr">{{ s.description }}</div>
+                  <p v-if="s.explanation" class="cr-notes">{{ s.explanation }}</p>
+                  <p
+                    v-for="(warning, wi) in s.warnings"
+                    :key="`s-${seg.index}-${s.code}-w-${wi}`"
+                    class="cr-ai__warning"
+                  >
+                    {{ warning }}
+                  </p>
+                  <p
+                    v-for="(item, ri) in s.requiredInformation"
+                    :key="`s-${seg.index}-${s.code}-r-${ri}`"
+                    class="cr-notes"
+                  >
+                    • {{ item }}
+                  </p>
+                  <div class="cr-sugg__actions">
+                    <button
+                      type="button"
+                      class="app-btn app-btn--primary cr-sugg__btn"
+                      :disabled="!s.eligibleForConfirmation"
+                      @click="pickSuggestion(s)"
+                    >
+                      {{ s.eligibleForConfirmation ? 'انتخاب کد' : 'غیرقابل انتخاب' }}
+                    </button>
+                    <button type="button" class="app-btn app-btn--ghost cr-sugg__btn" @click="rejectSuggestion(s)">
+                      رد
+                    </button>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="cr-divider">یا جستجوی دستی ICD-10</div>
+
         <AppField label="جستجوی ICD-10">
           <input
             v-model="icdQuery"
@@ -142,6 +296,14 @@
           >
             <span class="cr-icd__code" dir="ltr">{{ code.code }}</span>
             <span class="cr-icd__title">{{ code.titleFa || code.title }}</span>
+          </button>
+        </div>
+
+        <div v-if="diagnosisForm.icdCode" class="cr-chips">
+          <span class="app-pill app-pill--indigo" dir="ltr">{{ diagnosisForm.icdCode }}</span>
+          <span class="app-pill app-pill--neutral">{{ codingSourceLabel(diagnosisForm.codingSource) }}</span>
+          <button type="button" class="app-btn app-btn--ghost cr-clear-btn" @click="clearSelectedIcd">
+            حذف کد
           </button>
         </div>
 
@@ -252,7 +414,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, watch } from 'vue'
 
 definePageMeta({ layout: 'app', appTitle: 'پرونده بالینی', appSubtitle: 'تشخیص‌های ICD-10 و طرح درمان' })
 
@@ -266,6 +428,7 @@ interface PatientOption {
 
 interface Diagnosis {
   id: string
+  visitId?: string | null
   icdCode?: string | null
   description?: string | null
   icdTitleFa?: string | null
@@ -273,6 +436,9 @@ interface Diagnosis {
   certainty: string
   diagnosedAt: string
   notes?: string | null
+  originalText?: string | null
+  codingSource?: string | null
+  codingMeta?: Record<string, unknown> | null
 }
 
 interface Plan {
@@ -295,6 +461,63 @@ interface IcdCode {
   titleFa?: string | null
 }
 
+interface VisitOption {
+  id: string
+  visitDate?: string | null
+  visitType?: string | null
+}
+
+interface IcdSuggestion {
+  segmentIndex: number
+  originalDiagnosis: string
+  code: string
+  description: string
+  titleFa?: string | null
+  relevanceScore: number
+  matchType: string
+  codingSpecificity: string
+  explanation?: string | null
+  requiredInformation?: string[] | null
+  warnings?: string[] | null
+  requiresDoctorConfirmation: boolean
+  clinicalStatus: string
+  eligibleForConfirmation: boolean
+}
+
+interface IcdSegmentSuggestion {
+  index: number
+  originalText: string
+  normalizedText: string
+  clinicalStatus: string
+  requiresClarification: boolean
+  eligibleForConfirmation: boolean
+  noConfidentMatch: boolean
+  warnings: string[]
+  requiredInformation: string[]
+  suggestions: IcdSuggestion[]
+}
+
+interface IcdSuggestResponse {
+  originalDiagnosis: string
+  normalizedDiagnosis: string
+  segments: IcdSegmentSuggestion[]
+  suggestions: IcdSuggestion[]
+  warnings: string[]
+  meta: {
+    catalogueSize: number
+    candidateLimit: number
+    maxSuggestions: number
+    aiEnabled: boolean
+    aiAvailable: boolean
+    aiStatus: string
+    fallbackUsed: boolean
+    provider: string | null
+    model: string | null
+    promptVersion: string
+    cacheHit: boolean
+  }
+}
+
 const { apiFetch } = useApi()
 const { $toast } = useNuxtApp()
 const { pn } = useLang()
@@ -304,6 +527,7 @@ const patientSearchOpen = ref(false)
 const selectedPatient = ref<PatientOption | null>(null)
 const diagnoses = ref<Diagnosis[]>([])
 const plans = ref<Plan[]>([])
+const visits = ref<VisitOption[]>([])
 const loading = ref(false)
 const saving = ref(false)
 const activeTab = ref<'diagnoses' | 'plans'>('diagnoses')
@@ -314,19 +538,31 @@ const planOpen = ref(false)
 const icdQuery = ref('')
 const icdResults = ref<IcdCode[]>([])
 
-const diagnosisForm = ref<any>(emptyDiagnosis())
-const planForm = ref<any>(emptyPlan())
+const aiText = ref('')
+const aiPregnancyStatus = ref<'' | 'pregnant' | 'not_pregnant' | 'unknown'>('')
+const aiGaWeeks = ref<string | number>('')
+const aiGaDays = ref<string | number>('')
+const aiLoading = ref(false)
+const aiResponse = ref<IcdSuggestResponse | null>(null)
+const rejectedSuggestionKeys = ref<string[]>([])
+
+const diagnosisForm = ref<ReturnType<typeof emptyDiagnosis>>(emptyDiagnosis())
+const planForm = ref<ReturnType<typeof emptyPlan>>(emptyPlan())
 
 let icdTimer: ReturnType<typeof setTimeout> | null = null
 
 function emptyDiagnosis() {
   return {
     id: undefined as string | undefined,
+    visitId: '',
     icdCode: '',
     description: '',
     diagnosisType: 'preliminary',
     certainty: 'provisional',
     notes: '',
+    originalText: '',
+    codingSource: 'manual',
+    codingMeta: null as Record<string, unknown> | null,
   }
 }
 
@@ -367,6 +603,174 @@ function planPill(value: string) {
   return value === 'completed' ? 'app-pill--green' : value === 'cancelled' ? 'app-pill--rose' : 'app-pill--teal'
 }
 
+function visitOptionLabel(visit: VisitOption) {
+  const date = visit.visitDate ? formatJalaliDateShort(visit.visitDate) : ''
+  const type = visit.visitType?.trim() || 'ویزیت'
+  return [date, type].filter(Boolean).join(' — ')
+}
+
+function scorePct(score: number) {
+  return `${Math.round(Math.max(0, Math.min(1, Number(score) || 0)) * 100)}٪`
+}
+
+function matchTypeLabel(value: string) {
+  const labels: Record<string, string> = {
+    code: 'کد دقیق',
+    exact: 'تطابق دقیق',
+    synonym: 'معادل بالینی',
+    lexical: 'تطابق واژگانی',
+    fuzzy: 'تطابق تقریبی',
+    semantic: 'شباهت معنایی',
+  }
+  return labels[value] || value
+}
+
+function clinicalStatusLabel(value: string) {
+  const labels: Record<string, string> = {
+    stated: 'گفته‌شده',
+    confirmed: 'تأییدشده',
+    suspected: 'مشکوک',
+    differential: 'افتراقی',
+    historical: 'سابقه‌ای',
+    negated: 'منفی',
+    ruled_out: 'ردشده',
+    symptom: 'علامت',
+  }
+  return labels[value] || value
+}
+
+function aiStatusLabel(value: string) {
+  const labels: Record<string, string> = {
+    used: 'رتبه‌بندی هوش مصنوعی',
+    partial: 'رتبه‌بندی ناقص',
+    disabled: 'هوش مصنوعی غیرفعال',
+    unavailable: 'هوش مصنوعی در دسترس نیست',
+    failed: 'خطای هوش مصنوعی',
+    not_needed: 'جستجوی کاتالوگ',
+  }
+  return labels[value] || value
+}
+
+function codingSourceLabel(value?: string | null) {
+  if (value === 'ai_assisted') return 'پیشنهاد هوش مصنوعی'
+  if (value === 'icd_search') return 'جستجوی ICD'
+  return 'کدگذاری دستی'
+}
+
+function clearSelectedIcd() {
+  diagnosisForm.value.icdCode = ''
+  diagnosisForm.value.codingSource = 'manual'
+  diagnosisForm.value.codingMeta = null
+  icdQuery.value = ''
+  icdResults.value = []
+}
+
+function suggestionKey(suggestion: IcdSuggestion) {
+  return `${suggestion.segmentIndex}:${suggestion.code}`
+}
+
+function visibleSuggestions(segment: IcdSegmentSuggestion) {
+  return segment.suggestions.filter(
+    (suggestion) => !rejectedSuggestionKeys.value.includes(suggestionKey(suggestion)),
+  )
+}
+
+function resetAiState() {
+  aiResponse.value = null
+  rejectedSuggestionKeys.value = []
+  aiLoading.value = false
+}
+
+async function loadVisits(patientId: string) {
+  try {
+    const res = await apiFetch<{ success: boolean; data?: { visits?: VisitOption[] } }>(
+      `/api/patients/${patientId}/profile`,
+    )
+    visits.value = res?.success ? res.data?.visits || [] : []
+  } catch {
+    visits.value = []
+  }
+}
+
+async function runIcdSuggest() {
+  const pid = selectedPatient.value?.id
+  const text = aiText.value.trim()
+  if (!pid || !text || aiLoading.value) return
+
+  const body: Record<string, unknown> = {
+    text,
+    patientId: pid,
+    maxSuggestions: 5,
+  }
+  if (diagnosisForm.value.visitId) body.visitId = diagnosisForm.value.visitId
+  if (aiPregnancyStatus.value) body.pregnancyStatus = aiPregnancyStatus.value
+
+  if (aiPregnancyStatus.value === 'pregnant' && aiGaWeeks.value !== '' && aiGaWeeks.value !== null) {
+    const weeks = Number(aiGaWeeks.value)
+    if (Number.isFinite(weeks)) {
+      body.gestationalAgeWeeks = weeks
+      if (aiGaDays.value !== '' && aiGaDays.value !== null) {
+        const days = Number(aiGaDays.value)
+        if (Number.isFinite(days)) body.gestationalAgeDays = days
+      }
+    }
+  }
+
+  aiLoading.value = true
+  aiResponse.value = null
+  rejectedSuggestionKeys.value = []
+  try {
+    const res = await apiFetch<{ success: boolean; data: IcdSuggestResponse; error?: string }>(
+      '/api/diagnoses/icd/suggest',
+      { method: 'POST', body },
+    )
+    if (res?.success && res.data) {
+      aiResponse.value = res.data
+    } else {
+      $toast.error(res?.error || 'دریافت پیشنهاد ICD ناموفق بود')
+    }
+  } catch (err) {
+    const e = err as { data?: { error?: string } }
+    $toast.error(e.data?.error || 'دریافت پیشنهاد ICD ناموفق بود')
+  } finally {
+    aiLoading.value = false
+  }
+}
+
+function pickSuggestion(suggestion: IcdSuggestion) {
+  diagnosisForm.value.icdCode = suggestion.code
+  diagnosisForm.value.description = suggestion.titleFa || suggestion.description
+  diagnosisForm.value.originalText =
+    suggestion.originalDiagnosis || aiText.value.trim() || diagnosisForm.value.originalText
+  diagnosisForm.value.codingSource = 'ai_assisted'
+  diagnosisForm.value.codingMeta = {
+    provider: aiResponse.value?.meta.provider ?? null,
+    model: aiResponse.value?.meta.model ?? null,
+    promptVersion: aiResponse.value?.meta.promptVersion ?? null,
+    aiStatus: aiResponse.value?.meta.aiStatus ?? null,
+    fallbackUsed: aiResponse.value?.meta.fallbackUsed ?? false,
+    segmentIndex: suggestion.segmentIndex,
+    matchType: suggestion.matchType,
+    relevanceScore: suggestion.relevanceScore,
+    codingSpecificity: suggestion.codingSpecificity,
+  }
+}
+
+function rejectSuggestion(suggestion: IcdSuggestion) {
+  const key = suggestionKey(suggestion)
+  if (!rejectedSuggestionKeys.value.includes(key)) {
+    rejectedSuggestionKeys.value = [...rejectedSuggestionKeys.value, key]
+  }
+  if (
+    diagnosisForm.value.icdCode === suggestion.code &&
+    diagnosisForm.value.codingSource === 'ai_assisted'
+  ) {
+    diagnosisForm.value.icdCode = ''
+    diagnosisForm.value.codingSource = 'manual'
+    diagnosisForm.value.codingMeta = null
+  }
+}
+
 function onPatientSelected(patient: PatientOption) {
   selectedPatient.value = patient
 }
@@ -374,7 +778,11 @@ function onPatientSelected(patient: PatientOption) {
 watch(selectedPatient, (p) => {
   diagnoses.value = []
   plans.value = []
-  if (p) void loadAll()
+  visits.value = []
+  if (p) {
+    void loadAll()
+    void loadVisits(p.id)
+  }
 })
 
 watch(icdQuery, (value) => {
@@ -403,6 +811,11 @@ function pickIcd(code: IcdCode) {
   if (!diagnosisForm.value.description.trim()) {
     diagnosisForm.value.description = code.titleFa || code.title
   }
+  diagnosisForm.value.codingSource = 'icd_search'
+  diagnosisForm.value.codingMeta = null
+  if (!diagnosisForm.value.originalText?.trim() && aiText.value.trim()) {
+    diagnosisForm.value.originalText = aiText.value.trim()
+  }
   icdResults.value = []
   icdQuery.value = `${code.code} — ${code.titleFa || code.title}`
 }
@@ -426,20 +839,33 @@ async function loadAll() {
 }
 
 function openDiagnosis(row?: Diagnosis) {
+  resetAiState()
+  const pid = selectedPatient.value?.id
+  if (pid && !visits.value.length) void loadVisits(pid)
+
   if (row) {
     diagnosisForm.value = {
       id: row.id,
+      visitId: row.visitId ?? '',
       icdCode: row.icdCode ?? '',
       description: row.description ?? '',
       diagnosisType: row.diagnosisType,
       certainty: row.certainty,
       notes: row.notes ?? '',
+      originalText: row.originalText ?? '',
+      codingSource: row.codingSource ?? 'manual',
+      codingMeta: row.codingMeta ?? null,
     }
     icdQuery.value = row.icdCode ? `${row.icdCode} — ${row.icdTitleFa || ''}`.trim() : ''
+    aiText.value = row.originalText ?? ''
   } else {
     diagnosisForm.value = emptyDiagnosis()
     icdQuery.value = ''
+    aiText.value = ''
   }
+  aiPregnancyStatus.value = ''
+  aiGaWeeks.value = ''
+  aiGaDays.value = ''
   icdResults.value = []
   diagnosisOpen.value = true
 }
@@ -450,10 +876,14 @@ async function saveDiagnosis() {
   saving.value = true
   try {
     const body: Record<string, unknown> = {
+      visitId: diagnosisForm.value.visitId || null,
       description: diagnosisForm.value.description.trim() || undefined,
       diagnosisType: diagnosisForm.value.diagnosisType,
       certainty: diagnosisForm.value.certainty,
       notes: diagnosisForm.value.notes.trim() || undefined,
+      originalText: diagnosisForm.value.originalText?.trim() || null,
+      codingSource: diagnosisForm.value.codingSource || 'manual',
+      codingMeta: diagnosisForm.value.codingMeta ?? null,
     }
     if (diagnosisForm.value.icdCode) body.icdCode = diagnosisForm.value.icdCode
 
@@ -515,7 +945,7 @@ async function savePlan() {
       title: planForm.value.title.trim(),
       goals: planForm.value.goals.trim() || undefined,
       interventions: planForm.value.interventions.trim() || undefined,
-      medications: planForm.value.medications.filter((m: any) => m.name.trim()),
+      medications: planForm.value.medications.filter((m) => m.name.trim()),
       followUpDate: planForm.value.followUpDate || undefined,
       status: planForm.value.status,
       progressNotes: planForm.value.progressNotes.trim() || undefined,
@@ -724,5 +1154,148 @@ async function removePlan(row: Plan) {
 .cr-med-add {
   width: auto;
   align-self: flex-start;
+}
+
+.cr-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-2);
+}
+
+.cr-ai__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cr-ai__hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--app-text-2);
+}
+
+.cr-ai__run {
+  width: auto;
+  align-self: flex-start;
+}
+
+.cr-ai__response {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border);
+}
+
+.cr-ai__warning {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--app-amber-soft);
+  color: var(--app-amber);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.cr-ga {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cr-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--app-text-2);
+}
+
+.cr-divider::before,
+.cr-divider::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--app-border);
+}
+
+.cr-ai-seg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+}
+
+.cr-ai-seg__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cr-sugg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cr-sugg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 11px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-2);
+}
+
+.cr-sugg--on {
+  border-color: var(--app-brand);
+  box-shadow: 0 0 0 2px var(--app-brand-soft);
+}
+
+.cr-sugg__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cr-sugg__title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--app-text);
+}
+
+.cr-sugg__sub {
+  font-size: 11.5px;
+  color: var(--app-text-2);
+}
+
+.cr-sugg__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cr-sugg__btn {
+  width: auto;
+}
+
+.cr-clear-btn {
+  width: auto;
+  padding: 5px 10px;
+  font-size: 11.5px;
 }
 </style>
